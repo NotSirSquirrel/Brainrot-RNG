@@ -8,26 +8,48 @@ jobs:
   checks:
     name: Logic tests, lint, type check
     runs-on: ubuntu-latest
+    env:
+      GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
     steps:
       - uses: actions/checkout@v4
 
       - name: Install toolchain (rojo, lune, selene, luau-lsp)
-        uses: ok-nick/setup-aftman@v0.4.2
-        with:
-          token: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          mkdir -p "$HOME/tools" && cd "$HOME/tools"
+          install_tool() {
+            repo="$1"; asset_regex="$2"
+            tag=$(gh release view --repo "$repo" --json tagName --jq .tagName)
+            asset=$(gh release view --repo "$repo" --json assets --jq ".assets[].name" | grep -E "$asset_regex" | head -n1)
+            echo "$repo $tag -> $asset"
+            echo "$repo=$tag" >> "$HOME/tools/versions.txt"
+            gh release download "$tag" --repo "$repo" --pattern "$asset" --clobber
+            unzip -o -q "$asset" && rm "$asset"
+          }
+          install_tool rojo-rbx/rojo '^rojo-.*-linux-x86_64\.zip$'
+          install_tool lune-org/lune '^lune-.*-linux-x86_64\.zip$'
+          install_tool Kampfkarren/selene '^selene-[0-9.]+-linux(-x86_64)?\.zip$'
+          install_tool JohnnyMorganz/luau-lsp '^luau-lsp-linux(-x86_64)?\.zip$'
+          chmod +x rojo lune selene luau-lsp
+          echo "$HOME/tools" >> "$GITHUB_PATH"
+          cat versions.txt
 
       - name: Logic tests (roster, RNG, timings, colours)
         run: lune run scripts/run-tests.luau
 
       - name: Lint (selene)
+        if: always()
         run: selene src tests
 
       - name: Type check (luau-lsp, strict)
+        if: always()
         run: |
+          set -euo pipefail
           rojo sourcemap default.project.json --output sourcemap.json
+          tag=$(grep '^JohnnyMorganz/luau-lsp=' "$HOME/tools/versions.txt" | cut -d= -f2)
           curl -sSfL -o globalTypes.d.luau \
-            https://raw.githubusercontent.com/JohnnyMorganz/luau-lsp/1.32.1/scripts/globalTypes.d.luau
+            "https://raw.githubusercontent.com/JohnnyMorganz/luau-lsp/$tag/scripts/globalTypes.d.luau"
           luau-lsp analyze \
-            --definitions=globalTypes.d.luau \
+            --definitions=@roblox=globalTypes.d.luau \
             --sourcemap=sourcemap.json \
             src tests
