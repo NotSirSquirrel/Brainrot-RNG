@@ -40,13 +40,13 @@ local function pickNext(): BiomeName
 	-- Biome names widen to `string` across the module boundary; re-narrow here.
 	local order: { BiomeName } = BrainrotData.BiomeOrder :: any
 	local biomes: { [BiomeName]: BrainrotData.BiomeInfo } = BrainrotData.Biomes :: any
-	for _, name in order do
+	for _, name: BiomeName in order do
 		if name ~= current then
 			total += biomes[name].ChooseWeight
 		end
 	end
 	local target = rng:NextNumber() * total
-	for _, name in order do
+	for _, name: BiomeName in order do
 		if name ~= current then
 			target -= biomes[name].ChooseWeight
 			if target < 0 then
