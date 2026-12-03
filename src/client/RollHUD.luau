@@ -277,7 +277,7 @@ function RollHUD._buildToggle(self: any, root: any, text: string, setting: strin
 	return toggle
 end
 
-function RollHUD._renderToggle(self: any, toggle: Toggle, on: boolean)
+function RollHUD._renderToggle(_self: any, toggle: Toggle, on: boolean)
 	if toggle.On == on then
 		return
 	end
@@ -375,7 +375,7 @@ end
 -- Biome pill (top center)
 ---------------------------------------------------------------------------
 
-function RollHUD._buildBiomePill(self: any, gui: any)
+function RollHUD._buildBiomePill(_self: any, gui: any)
 	local holder, surface = UIKit.card(gui, UDim2.fromOffset(280, 40), UDim2.new(0.5, 0, 0, 14), Vector2.new(0.5, 0))
 	surface.BackgroundColor3 = Color3.new(1, 1, 1)
 	UIKit.round(surface)
