@@ -29,9 +29,9 @@ type Badge = { Text: string, Color: Color3 }
 -- The best badge a player has, or nil.
 function Tags.badgeFor(player: Player): Badge?
 	if player:GetAttribute("Pass_VIPPlus") then
-		return { Text = "VIP+", Color = Gamepasses.ByKey.VIPPlus.Color }
+		return { Text = "VIP+", Color = (Gamepasses.ByKey :: any).VIPPlus.Color }
 	elseif player:GetAttribute("Pass_VIP") then
-		return { Text = "VIP", Color = Gamepasses.ByKey.VIP.Color }
+		return { Text = "VIP", Color = (Gamepasses.ByKey :: any).VIP.Color }
 	end
 	return nil
 end
