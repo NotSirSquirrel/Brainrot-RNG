@@ -1,0 +1,651 @@
+--!strict
+--[[
+	RollService
+	Server-authoritative rolling, luck, inventory and announcements.
+
+	The client only REQUESTS (roll, toggle a setting, equip, upgrade storage).
+	The server decides the result, stores it, and sends the client what to
+	render. Pacing is enforced here too: a roll cannot start until the previous
+	roll's spin + cutscene has finished (or the Quick Roll cooldown has passed),
+	so an exploiter firing the remote in a loop gains nothing.
+
+	Remotes (created here, in ReplicatedStorage.Remotes):
+	  Client -> Server
+	    RequestRoll()                       manual roll
+	    SetSetting(name: string, value)     AutoRoll | QuickRoll | AutoSkipBelow | AutoEquipAbove
+	    EquipBrainrot(id: string)           "" to unequip
+	    UpgradeStorage()
+	  Server -> Client
+	    RollResult(result: RollResult)
+	    StateSync(state: SyncState)
+	    Announce(announcement: Announcement) to all clients, for Mythic+ rolls
+
+	Other server systems (obbies, potions, tycoon, crafting) use the public API
+	at the bottom: addBuff, setGear, queueSingleRollPotion, addCash, ...
+
+	Note: profiles live in memory. Saving them with DataStoreService (with
+	session locking) is the next system to build; see docs/DESIGN.md.
+]]
+
+local MessagingService = game:GetService("MessagingService")
+local Players = game:GetService("Players")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local RunService = game:GetService("RunService")
+
+local Shared = ReplicatedStorage:WaitForChild("Shared")
+local BrainrotData = require(Shared:WaitForChild("BrainrotData"))
+local RNG = require(Shared:WaitForChild("RNG"))
+local BiomeService = require(script.Parent.BiomeService)
+local RateLimit = require(script.Parent.Parent.Util.RateLimit)
+
+type Brainrot = BrainrotData.Brainrot
+type BiomeName = BrainrotData.BiomeName
+
+export type BuffKind = "Additive" | "Multiplicative"
+export type Buff = { Kind: BuffKind, Value: number, ExpiresAt: number }
+
+export type Settings = {
+	AutoRoll: boolean,
+	QuickRoll: boolean,
+	AutoSkipBelow: number, -- don't store rolls with Rarity below this (0 = keep everything)
+	AutoEquipAbove: number, -- auto-equip new rolls at least this rare and rarer than current (0 = off)
+}
+
+export type Profile = {
+	RollCount: number,
+	Inventory: { [string]: number }, -- Brainrot id -> copies (duplicates stack for crafting)
+	StorageLevel: number,
+	Equipped: string?,
+	Cash: number,
+	Settings: Settings,
+	Buffs: { [string]: Buff }, -- keyed by source ("ObbyEasy", "RizzPotion"...) so re-applying refreshes, not stacks
+	Gear: { [string]: number }, -- slot ("LeftHand"/"RightHand") -> additive luck
+	PendingSingleRoll: number?, -- mega-potion multiplier consumed by the next roll
+	BusyUntil: number, -- os.clock() time the next roll may start
+}
+
+export type RollOutcome = "Stored" | "Skipped" | "StorageFull"
+
+export type RollResult = {
+	Id: string,
+	RollCount: number,
+	Bonus: boolean,
+	Luck: number,
+	Biome: BiomeName,
+	Outcome: RollOutcome,
+	Equipped: boolean,
+	Quick: boolean,
+	Duration: number, -- seconds until the next roll may start
+}
+
+---------------------------------------------------------------------------
+-- Tuning
+---------------------------------------------------------------------------
+
+local ROLL_COOLDOWN = 0.9
+local QUICK_ROLL_COOLDOWN = 0.45
+local SPIN_TIME = 2.4 -- Sol's-style name-cycling spin (skipped by Quick Roll)
+local CUTSCENE_TIME: { [BrainrotData.CutsceneKind]: number } = {
+	None = 0,
+	Star4 = 4.6,
+	Star8 = 7.4,
+	Global = 14.0,
+}
+local AUTO_ROLL_TICK = 0.1
+
+local BASE_STORAGE = 30
+local STORAGE_PER_LEVEL = 10
+local MAX_STORAGE_LEVEL = 25
+
+local SERVER_ANNOUNCE_MIN = 100_000
+local GLOBAL_ANNOUNCE_MIN = 10_000_000
+local GLOBAL_TOPIC = "BrainrotGlobalRoll"
+
+local MAX_SETTING_THRESHOLD = 1e12
+
+local function storageSlots(profile: Profile): number
+	return BASE_STORAGE + profile.StorageLevel * STORAGE_PER_LEVEL
+end
+
+local function storageUpgradeCost(level: number): number
+	return math.floor(250 * 1.6 ^ level)
+end
+
+---------------------------------------------------------------------------
+-- Remotes
+---------------------------------------------------------------------------
+
+local remotesFolder = Instance.new("Folder")
+remotesFolder.Name = "Remotes"
+
+local function makeRemote(name: string): RemoteEvent
+	local remote = Instance.new("RemoteEvent")
+	remote.Name = name
+	remote.Parent = remotesFolder
+	return remote
+end
+
+local RequestRoll = makeRemote("RequestRoll")
+local SetSetting = makeRemote("SetSetting")
+local EquipBrainrot = makeRemote("EquipBrainrot")
+local UpgradeStorage = makeRemote("UpgradeStorage")
+local RollResultRemote = makeRemote("RollResult")
+local StateSync = makeRemote("StateSync")
+local Announce = makeRemote("Announce")
+
+remotesFolder.Parent = ReplicatedStorage
+
+---------------------------------------------------------------------------
+-- State
+---------------------------------------------------------------------------
+
+local RollService = {}
+
+local profiles: { [Player]: Profile } = {}
+local rng = Random.new()
+
+local function newProfile(): Profile
+	return {
+		RollCount = 0,
+		Inventory = {},
+		StorageLevel = 0,
+		Equipped = nil,
+		Cash = 0,
+		Settings = {
+			AutoRoll = false,
+			QuickRoll = false,
+			AutoSkipBelow = 0,
+			AutoEquipAbove = 1,
+		},
+		Buffs = {},
+		Gear = {},
+		PendingSingleRoll = nil,
+		BusyUntil = 0,
+	}
+end
+
+local function distinctStored(profile: Profile): number
+	local count = 0
+	for _ in profile.Inventory do
+		count += 1
+	end
+	return count
+end
+
+local function isFiniteNumber(value: unknown): boolean
+	return typeof(value) == "number" and value == value and value ~= math.huge and value ~= -math.huge
+end
+
+---------------------------------------------------------------------------
+-- Luck
+---------------------------------------------------------------------------
+
+local function luckInputs(profile: Profile, bonus: boolean, single: number?): RNG.LuckInputs
+	local now = os.clock()
+	local additive: { number } = {}
+	local multiplicative: { number } = {}
+	for source, buff in profile.Buffs do
+		if buff.ExpiresAt <= now then
+			profile.Buffs[source] = nil
+		elseif buff.Kind == "Additive" then
+			table.insert(additive, buff.Value)
+		else
+			table.insert(multiplicative, buff.Value)
+		end
+	end
+	for _, value in profile.Gear do
+		table.insert(additive, value)
+	end
+	return {
+		Base = 1,
+		Additive = additive,
+		Multiplicative = multiplicative,
+		BonusRoll = bonus,
+		SingleRollMultiplier = single,
+	}
+end
+
+-- Luck shown in the HUD: everything active right now except the bonus roll / mega-potion.
+function RollService.getDisplayLuck(player: Player): number
+	local profile = profiles[player]
+	if not profile then
+		return 1
+	end
+	return RNG.computeLuck(luckInputs(profile, false, nil))
+end
+
+---------------------------------------------------------------------------
+-- Sync
+---------------------------------------------------------------------------
+
+local function sync(player: Player)
+	local profile = profiles[player]
+	if not profile then
+		return
+	end
+	local now = os.clock()
+	local buffs = {}
+	for source, buff in profile.Buffs do
+		if buff.ExpiresAt > now then
+			table.insert(buffs, {
+				Source = source,
+				Kind = buff.Kind,
+				Value = buff.Value,
+				Remaining = buff.ExpiresAt - now,
+			})
+		end
+	end
+	StateSync:FireClient(player, {
+		Luck = RollService.getDisplayLuck(player),
+		RollCount = profile.RollCount,
+		RollsUntilBonus = RNG.BONUS_ROLL_EVERY - (profile.RollCount % RNG.BONUS_ROLL_EVERY),
+		Equipped = profile.Equipped,
+		Inventory = profile.Inventory,
+		StorageUsed = distinctStored(profile),
+		StorageSlots = storageSlots(profile),
+		StorageUpgradeCost = if profile.StorageLevel < MAX_STORAGE_LEVEL
+			then storageUpgradeCost(profile.StorageLevel)
+			else nil,
+		Cash = profile.Cash,
+		Settings = profile.Settings,
+		Buffs = buffs,
+		PendingSingleRoll = profile.PendingSingleRoll,
+		Biome = BiomeService.get(),
+		BusyFor = math.max(0, profile.BusyUntil - now),
+	})
+end
+
+---------------------------------------------------------------------------
+-- Equip
+---------------------------------------------------------------------------
+
+local function applyEquippedAttribute(player: Player)
+	local profile = profiles[player]
+	local id = if profile and profile.Equipped then profile.Equipped else ""
+	player:SetAttribute("Brainrot", id)
+	local character = player.Character
+	if character then
+		-- Every client renders auras from this attribute (see AuraRenderer).
+		character:SetAttribute("Brainrot", id)
+	end
+end
+
+local function equip(player: Player, profile: Profile, id: string?)
+	profile.Equipped = id
+	applyEquippedAttribute(player)
+end
+
+---------------------------------------------------------------------------
+-- Announcements
+---------------------------------------------------------------------------
+
+local function announceLocal(player: Player, item: Brainrot, global: boolean)
+	Announce:FireAllClients({
+		Player = player.DisplayName,
+		UserId = player.UserId,
+		Id = item.Id,
+		Global = global,
+	})
+end
+
+local function announceGlobal(player: Player, item: Brainrot)
+	task.spawn(function()
+		local ok = pcall(function()
+			MessagingService:PublishAsync(GLOBAL_TOPIC, {
+				Player = player.DisplayName,
+				UserId = player.UserId,
+				Id = item.Id,
+			})
+		end)
+		if not ok then
+			-- MessagingService unavailable (e.g. Studio test): at least tell this server.
+			announceLocal(player, item, true)
+		end
+	end)
+end
+
+local function subscribeGlobal()
+	task.spawn(function()
+		local ok, err = pcall(function()
+			MessagingService:SubscribeAsync(GLOBAL_TOPIC, function(message)
+				local data = message.Data
+				if typeof(data) ~= "table" then
+					return
+				end
+				local name = data.Player
+				local userId = data.UserId
+				local id = data.Id
+				if typeof(name) ~= "string" or #name > 40 then
+					return
+				end
+				if typeof(id) ~= "string" or not BrainrotData.ById[id] then
+					return
+				end
+				Announce:FireAllClients({
+					Player = name,
+					UserId = if typeof(userId) == "number" then userId else 0,
+					Id = id,
+					Global = true,
+				})
+			end)
+		end)
+		if not ok then
+			warn("[RollService] Global announcements unavailable:", err)
+		end
+	end)
+end
+
+---------------------------------------------------------------------------
+-- Rolling
+---------------------------------------------------------------------------
+
+local function doRoll(player: Player, profile: Profile)
+	local now = os.clock()
+	profile.RollCount += 1
+	local bonus = RNG.isBonusRoll(profile.RollCount)
+	local single = profile.PendingSingleRoll
+	profile.PendingSingleRoll = nil
+
+	local luck = RNG.computeLuck(luckInputs(profile, bonus, single))
+	local biome = BiomeService.get()
+	local item = RNG.roll(luck, biome, function()
+		return rng:NextNumber()
+	end)
+
+	-- Storage, Auto-Skip, Auto-Equip
+	local settings = profile.Settings
+	local outcome: RollOutcome
+	if item.Rarity < settings.AutoSkipBelow then
+		outcome = "Skipped"
+	elseif profile.Inventory[item.Id] then
+		profile.Inventory[item.Id] += 1
+		outcome = "Stored"
+	elseif distinctStored(profile) >= storageSlots(profile) then
+		outcome = "StorageFull"
+	else
+		profile.Inventory[item.Id] = 1
+		outcome = "Stored"
+	end
+
+	local equipped = false
+	if outcome == "Stored" and settings.AutoEquipAbove > 0 and item.Rarity >= settings.AutoEquipAbove then
+		local current = if profile.Equipped then BrainrotData.ById[profile.Equipped] else nil
+		if not current or item.Rarity > current.Rarity then
+			equip(player, profile, item.Id)
+			equipped = true
+		end
+	end
+
+	-- Pacing: the next roll waits for this roll's presentation to finish.
+	local quick = settings.QuickRoll
+	local presentation = (if quick then 0 else SPIN_TIME) + CUTSCENE_TIME[item.Cutscene]
+	local duration = math.max(presentation, if quick then QUICK_ROLL_COOLDOWN else ROLL_COOLDOWN)
+	profile.BusyUntil = now + duration
+
+	local leaderstats = player:FindFirstChild("leaderstats")
+	local rolls = leaderstats and leaderstats:FindFirstChild("Rolls")
+	if rolls and rolls:IsA("IntValue") then
+		rolls.Value = profile.RollCount
+	end
+
+	local result: RollResult = {
+		Id = item.Id,
+		RollCount = profile.RollCount,
+		Bonus = bonus,
+		Luck = luck,
+		Biome = biome,
+		Outcome = outcome,
+		Equipped = equipped,
+		Quick = quick,
+		Duration = duration,
+	}
+	RollResultRemote:FireClient(player, result)
+	sync(player)
+
+	-- Announce once the roller's own reveal has played, so nobody spoils it.
+	if item.Rarity >= SERVER_ANNOUNCE_MIN then
+		task.delay(presentation, function()
+			if not player.Parent then
+				return
+			end
+			if item.Rarity >= GLOBAL_ANNOUNCE_MIN then
+				announceGlobal(player, item)
+			else
+				announceLocal(player, item, false)
+			end
+		end)
+	end
+end
+
+---------------------------------------------------------------------------
+-- Remote handlers (type -> range -> permission -> plausibility)
+---------------------------------------------------------------------------
+
+RequestRoll.OnServerEvent:Connect(function(player)
+	if not RateLimit.allow(player, "RequestRoll", 4, 6) then
+		return
+	end
+	local profile = profiles[player]
+	if not profile or profile.Settings.AutoRoll then
+		return -- the auto-roll loop owns rolling while it is on
+	end
+	if os.clock() < profile.BusyUntil then
+		return
+	end
+	doRoll(player, profile)
+end)
+
+SetSetting.OnServerEvent:Connect(function(player, name: unknown, value: unknown)
+	if not RateLimit.allow(player, "SetSetting", 5, 10) then
+		return
+	end
+	local profile = profiles[player]
+	if not profile or typeof(name) ~= "string" then
+		return
+	end
+	local settings = profile.Settings
+	if name == "AutoRoll" or name == "QuickRoll" then
+		if typeof(value) ~= "boolean" then
+			return
+		end
+		if name == "AutoRoll" then
+			settings.AutoRoll = value
+		else
+			settings.QuickRoll = value
+		end
+	elseif name == "AutoSkipBelow" or name == "AutoEquipAbove" then
+		if not isFiniteNumber(value) then
+			return
+		end
+		local threshold = math.clamp(math.floor(value :: number), 0, MAX_SETTING_THRESHOLD)
+		if name == "AutoSkipBelow" then
+			settings.AutoSkipBelow = threshold
+		else
+			settings.AutoEquipAbove = threshold
+		end
+	else
+		return
+	end
+	sync(player)
+end)
+
+EquipBrainrot.OnServerEvent:Connect(function(player, id: unknown)
+	if not RateLimit.allow(player, "EquipBrainrot", 4, 6) then
+		return
+	end
+	local profile = profiles[player]
+	if not profile or typeof(id) ~= "string" or #id > 64 then
+		return
+	end
+	if id == "" then
+		equip(player, profile, nil)
+	elseif BrainrotData.ById[id] and (profile.Inventory[id] or 0) > 0 then
+		equip(player, profile, id)
+	else
+		return
+	end
+	sync(player)
+end)
+
+UpgradeStorage.OnServerEvent:Connect(function(player)
+	if not RateLimit.allow(player, "UpgradeStorage", 2, 3) then
+		return
+	end
+	local profile = profiles[player]
+	if not profile or profile.StorageLevel >= MAX_STORAGE_LEVEL then
+		return
+	end
+	local cost = storageUpgradeCost(profile.StorageLevel)
+	if profile.Cash < cost then
+		return
+	end
+	profile.Cash -= cost
+	profile.StorageLevel += 1
+	sync(player)
+end)
+
+---------------------------------------------------------------------------
+-- Player lifecycle
+---------------------------------------------------------------------------
+
+local function onPlayerAdded(player: Player)
+	profiles[player] = newProfile()
+
+	local leaderstats = Instance.new("Folder")
+	leaderstats.Name = "leaderstats"
+	local rolls = Instance.new("IntValue")
+	rolls.Name = "Rolls"
+	rolls.Parent = leaderstats
+	leaderstats.Parent = player
+
+	player.CharacterAdded:Connect(function()
+		applyEquippedAttribute(player)
+	end)
+	if player.Character then
+		applyEquippedAttribute(player)
+	end
+	sync(player)
+end
+
+---------------------------------------------------------------------------
+-- Public API for other server systems
+---------------------------------------------------------------------------
+
+function RollService.getProfile(player: Player): Profile?
+	return profiles[player]
+end
+
+-- Timed luck buff. Re-applying the same source refreshes it instead of stacking.
+-- Obby Easy: addBuff(p, "ObbyEasy", "Additive", 0.3, 60)
+-- Obby Hard: addBuff(p, "ObbyHard", "Additive", 0.5, 60)
+-- Rizz Potion: addBuff(p, "RizzPotion", "Multiplicative", 1.5, 120)
+function RollService.addBuff(player: Player, source: string, kind: BuffKind, value: number, duration: number)
+	local profile = profiles[player]
+	if not profile or not isFiniteNumber(value) or not isFiniteNumber(duration) or duration <= 0 then
+		return
+	end
+	profile.Buffs[source] = { Kind = kind, Value = value, ExpiresAt = os.clock() + duration }
+	sync(player)
+end
+
+-- Permanent additive luck from an equipped gauntlet; value nil clears the slot.
+function RollService.setGear(player: Player, slot: string, additiveLuck: number?)
+	local profile = profiles[player]
+	if not profile then
+		return
+	end
+	if additiveLuck ~= nil and not isFiniteNumber(additiveLuck) then
+		return
+	end
+	profile.Gear[slot] = additiveLuck
+	sync(player)
+end
+
+-- Crafted mega-potion: multiplies luck for exactly the next roll.
+function RollService.queueSingleRollPotion(player: Player, multiplier: number): boolean
+	local profile = profiles[player]
+	if not profile or profile.PendingSingleRoll or not isFiniteNumber(multiplier) or multiplier <= 1 then
+		return false
+	end
+	profile.PendingSingleRoll = multiplier
+	sync(player)
+	return true
+end
+
+function RollService.addCash(player: Player, amount: number)
+	local profile = profiles[player]
+	if not profile or not isFiniteNumber(amount) then
+		return
+	end
+	profile.Cash = math.max(0, profile.Cash + amount)
+	sync(player)
+end
+
+-- Removes copies of a Brainrot (crafting). Returns false if the player lacks them.
+function RollService.consumeBrainrot(player: Player, id: string, count: number): boolean
+	local profile = profiles[player]
+	if not profile then
+		return false
+	end
+	local owned = profile.Inventory[id] or 0
+	if count < 1 or owned < count then
+		return false
+	end
+	local left = owned - count
+	profile.Inventory[id] = if left > 0 then left else nil
+	if left == 0 and profile.Equipped == id then
+		equip(player, profile, nil)
+	end
+	sync(player)
+	return true
+end
+
+---------------------------------------------------------------------------
+-- Start
+---------------------------------------------------------------------------
+
+function RollService.start()
+	Players.PlayerAdded:Connect(onPlayerAdded)
+	for _, player in Players:GetPlayers() do
+		task.spawn(onPlayerAdded, player)
+	end
+	Players.PlayerRemoving:Connect(function(player)
+		profiles[player] = nil
+	end)
+
+	BiomeService.Changed:Connect(function()
+		for player in profiles do
+			sync(player)
+		end
+	end)
+
+	subscribeGlobal()
+
+	-- Server-side Auto-Roll: the client only toggles the setting.
+	local tickAccumulator = 0
+	local syncAccumulator = 0
+	RunService.Heartbeat:Connect(function(dt)
+		tickAccumulator += dt
+		syncAccumulator += dt
+		if tickAccumulator >= AUTO_ROLL_TICK then
+			tickAccumulator = 0
+			local now = os.clock()
+			for player, profile in profiles do
+				if profile.Settings.AutoRoll and now >= profile.BusyUntil then
+					doRoll(player, profile)
+				end
+			end
+		end
+		-- Refresh buff timers once a second for anyone with an active buff.
+		if syncAccumulator >= 1 then
+			syncAccumulator = 0
+			for player, profile in profiles do
+				if next(profile.Buffs) then
+					sync(player)
+				end
+			end
+		end
+	end)
+end
+
+return RollService

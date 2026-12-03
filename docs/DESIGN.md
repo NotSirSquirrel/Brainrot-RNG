@@ -1,0 +1,227 @@
+# Brainrot RNG: Design Document
+
+Sol's RNG–style rolling, cutscenes and UI merged with Steal a Brainrot–style
+plots and stealing. Visual fidelity is the headline feature: every Brainrot,
+from 1 in 2 to 1 in 999,999,999,999, must look distinct when equipped.
+
+Status key: **Built** = in this repo; **Next** = designed here, not built yet.
+
+---
+
+## 0. Architecture
+
+Rojo project (`default.project.json`):
+
+| Path | Lives in | Purpose |
+| --- | --- | --- |
+| `src/shared/BrainrotData.luau` | ReplicatedStorage.Shared | Roster, tiers, biomes, formatting |
+| `src/shared/RNG.luau` | ReplicatedStorage.Shared | Pure float-based roll + luck math |
+| `src/server/init.server.luau` | ServerScriptService.Server | Bootstraps services |
+| `src/server/Services/RollService.luau` | ServerScriptService.Server | Rolls, luck, inventory, remotes, announcements |
+| `src/server/Services/BiomeService.luau` | ServerScriptService.Server | 10–15 minute biome cycle |
+| `src/server/Util/RateLimit.luau` | ServerScriptService.Server | Per-player token buckets |
+| `src/client/init.client.luau` | StarterPlayerScripts.Client | Client bootstrap, roll queue |
+| `src/client/UIKit.luau` | StarterPlayerScripts.Client | Tweens, shadows, strokes, gradients, camera-shake mixer |
+| `src/client/RollHUD.luau` | StarterPlayerScripts.Client | Roll / Auto / Quick bar, luck pill, bonus pips, biome pill |
+| `src/client/Cutscenes.luau` | StarterPlayerScripts.Client | Spin, star cutscenes, reveal, result card |
+| `src/client/AuraRenderer.luau` | StarterPlayerScripts.Client | Equipped auras on every character |
+| `src/client/Announcer.luau` | StarterPlayerScripts.Client | Chat announcements, global banner |
+
+**Security model.** The server owns every roll, the inventory, luck, cash and
+pacing. Clients send four requests (`RequestRoll`, `SetSetting`,
+`EquipBrainrot`, `UpgradeStorage`). Each handler is rate-limited and validates
+type → range → permission → plausibility. Auto-Roll runs on the server, so a
+modified client cannot roll faster than the cutscene timings allow.
+
+**Aura replication.** The server sets one attribute,
+`Character:GetAttribute("Brainrot") = id`. Every client builds every
+player's aura locally from it, so effects cost no bandwidth and nobody
+can spoof one.
+
+---
+
+## 1. Core RNG (Built)
+
+### Rolling
+- Bottom-center **Roll** button; **Auto Roll** and **Quick Roll** toggles on either side.
+- Quick Roll skips the name spin. Star cutscenes for 1 in 1,000 and above still play.
+- The server reserves time for each roll (spin + cutscene). The next roll
+  cannot start before that time ends. The HUD shows this as a draining bar
+  on the Roll button.
+
+### Luck math
+```
+luck = (1 + Σ additive) × Π multiplicative × (2 on every 10th roll) × (mega-potion, one roll)
+```
+- Additive: gauntlets (permanent, per hand slot), Easy Obby +0.3 / Hard Obby +0.5 (60 s), steal boost.
+- Multiplicative: Rizz Potions.
+- Re-applying a buff from the same source refreshes its timer instead of stacking.
+- Every 10th roll is a **2x Bonus Roll**. Ten pips track progress, and the button turns gold before the bonus roll.
+
+### Float-based roll (the 32-bit fix)
+`math.random(1, n)` is limited to 32-bit integers (max 2,147,483,647), and the
+roster goes to 999,999,999,999. `RNG.roll` never uses integer ranges:
+
+1. Each Brainrot gets weight `1 / max(2, rarity / (luck × nativeMultiplier))`.
+2. Draw one uniform float `u ∈ [0, 1)` (`Random:NextNumber()`, the seeded
+   equivalent of `math.random()`) and compute `target = u × totalWeight`.
+3. Walk the cumulative sum **rarest first** and return the first item whose
+   cumulative weight exceeds `target`.
+
+Precision: the rarest slice is 1e-12 of ~3.14 total weight, about
+3.2e-13 relative. A double resolves about 1.1e-16, so the slice is
+roughly 2,900× wider than the float's resolution. Summing rarest first keeps
+the tiny weights next to zero, where absolute error is smallest.
+
+Luck divides rarity but never below 1 in 2. That moves probability toward
+rare items without letting commons "overflow".
+
+> **Odds labels vs true odds.** In one weighted pool, an item's true chance is
+> `weight / totalWeight`. With this roster the total weight is about 3.14 at
+> luck 1, because the commons' labels add up to more than 100%. So "1 in 1,000"
+> actually lands about 1 in 3,141. `RNG.chanceOf` returns the exact value for a
+> "true odds" tooltip. Sol's RNG avoids this by checking items one at a time
+> from rarest to most common (`u < luck / rarity`, also float-based). That
+> makes rare labels essentially exact. Switching is a small change inside
+> `RNG.roll` if you want labels to be literal.
+
+### Inventory
+- Duplicates stack (needed for crafting). Storage counts **distinct** Brainrots.
+- Storage starts at 30 slots, +10 per upgrade, with 25 upgrades. Each costs `250 × 1.6^level` cash.
+- **Auto-Skip below N**: rolls under N are not stored.
+- **Auto-Equip above N**: a new roll of at least N that is rarer than the current one is equipped (0 turns this off).
+- Outcomes shown on the result card: `EQUIPPED!`, `AUTO-SKIPPED`, `STORAGE FULL`, `BONUS ROLL`, `NATIVE BIOME`.
+
+### Server API for other systems
+`RollService.addBuff`, `setGear`, `queueSingleRollPotion`, `addCash`,
+`consumeBrainrot`, `getProfile`, `getDisplayLuck`.
+
+---
+
+## 2. Cutscenes & star screens (Built)
+
+| Rarity | Server reserves | Sequence |
+| --- | --- | --- |
+| < 1,000 | 2.4 s spin | Name spin slows down (names weighted like real rolls) → result card pops with a Back-eased scale. |
+| 1,000–99,999 | +4.6 s | Spin ends on "? ? ?" glowing in the star colour → screen fades to black with a vignette → 4-point star scales in, spins faster and faster, pulses → "inhale" → bass drop: white flash, shards, two shockwave rings → big reveal (tier, name with flowing gradient, odds). |
+| 100,000–9,999,999 | +7.4 s | Same, longer: 8-point star with a counter-rotating back star, growing UI + camera shake, screen particles themed by native biome, 3D particle burst at your character, server-wide chat message. |
+| 10,000,000+ | +14 s | Stage 1: letterbox, world desaturated and tinted, three scripted camera shots (low hero angle → side sweep → push-in) with 3D bursts. Stage 2: glitching star with RGB-split ghost copies, jitter and scanlines. Stage 3: double shatter, long reveal, theme music. Every server gets a global chat line and a sliding banner. |
+
+The stars are made only from UI frames (rays tapered with gradients, layered
+glow discs, a stroked core), so no image uploads are needed. Sounds are optional: set asset ids in
+`SOUNDS` at the top of `Cutscenes.luau` (Tick, Reveal, RareReveal, Riser,
+BassDrop, Shatter, Glitch, GlobalTheme).
+
+Announcements wait until the roller's own reveal has finished, so nobody spoils it.
+
+---
+
+## 3. Auras (Built)
+
+Each tier keeps every layer of the tiers below it:
+
+| Tier | Adds |
+| --- | --- |
+| Common | Sparkle ParticleEmitter from the torso volume (3-stop ColorSequence, swelling SizeSequence), PointLight |
+| Uncommon | Trail |
+| Epic | Highlight (pulsing outline), smoke wisps at the feet, 2 orbiting neon motes |
+| Legendary | Twisting helix Beams (animated attachments + curve), rising light-pillar particles, 3 motes |
+| Mythic | 5 motes with their own trails, denser emission |
+| Transcendent | 4-mote ring + 4-mote crown; **localized** ColorCorrection + Bloom and a gentle camera rumble that fade in as your camera gets within 80 studs |
+
+Native-biome themes: **Rave** hue-cycles every layer, **Glitch** flickers the
+light and outline and jitters the motes, **Ohio Fog** adds heavy smoke, **Grimace Storm**
+adds fast sparks, and **Sigma Eclipse** adds a dark core.
+
+Highlights are capped at 24 per client (the engine limit is 31).
+
+**3D meme models.** Put a Model named after the Brainrot's `Id` (e.g.
+`skibidi_toilet`) in `ReplicatedStorage.BrainrotModels`. It floats over the
+owner's shoulder. Author these with PBR `SurfaceAppearance` for realistic
+memes, or Neon / ForceField materials for the stylized god tiers.
+
+**Animations.** `BrainrotData.TierAnimations` holds idle/walk ids per tier. On
+equip, the local player's `Animate` script values are swapped, and the defaults
+come back when unequipped.
+
+---
+
+## 4. Map (Next)
+
+### Main Hub
+A floating plaza: a central rolling pavilion, meme statues (Skibidi Toilet,
+Grimace, Gigachad) on ruined pillars, and floating islands linked by bridges.
+- **Easy Obby**: about 90 s of floating ruins. Reward: `addBuff(p, "ObbyEasy", "Additive", 0.3, 60)`.
+- **Hard Obby**: about 4 min of moving platforms and kill bricks. Reward: `addBuff(p, "ObbyHard", "Additive", 0.5, 60)`.
+- Completion is checked by the server: checkpoints touched in order within a minimum time, and the finish pad is distance-checked.
+
+### Base Zone (tycoon)
+- 8 plots around the hub. A player claims one on join, and it is released when they leave.
+- Pedestals unlock with cash. Placing a Brainrot (from inventory, not consumed)
+  generates passive cash per second, scaled by `log10(rarity)`.
+- **Steal**: walk into another player's plot, hold E for 3 s on a pedestal. You
+  get a *temporary copy* with a timed buff (cash per second + `StealBoost` additive luck,
+  about 90 s). The owner loses nothing and sees an alert. Steals have a per-player cooldown
+  and a per-pedestal cooldown, and are checked server-side with distance + plot ownership.
+
+### Spawns
+Server-spawned pickups at random hub points, claimed on the server when touched (with a distance check):
+- **Prime Bottle**: +25% WalkSpeed for 30 s.
+- **Rizz Potion**: `Multiplicative 1.5` luck for 120 s.
+- **Coins**: cash.
+
+---
+
+## 5. Crafting: The Rizzler's Workshop (Next)
+
+An NPC with a ProximityPrompt that opens a recipe UI. Recipes consume duplicates
+through `RollService.consumeBrainrot` and cash.
+
+| Item | Slot | Example recipe | Effect |
+| --- | --- | --- | --- |
+| Skibidi Gauntlet | Left hand | 25× Skibidi, 10× Skibidi Toilet, 1× Cursed Skibidi | +0.5 luck |
+| Sigma Device | Right hand | 50× Sigma, 5× Gigachad, 1× Make a Wish Sigma | +0.8 luck |
+| Ohio Reactor Glove | Right hand | 3× Earth-616 Ohio, 1× King of Ohio | +2 luck, x1.5 in Ohio Fog |
+| Mega Rizz Potion | Next roll | 100× Rizz, 10× Rizzler | x10 luck for one roll |
+| Singularity Potion | Next roll | 5× Locked In, 1× Reverse Singularity | x100 luck for one roll |
+
+Gauntlets use `setGear`, and mega-potions use `queueSingleRollPotion`.
+
+---
+
+## 6. Biomes (Built: cycle and odds; Next: lighting)
+
+Every 10–15 minutes the server switches to a different biome. The current
+biome and its end time are replicated as attributes on ReplicatedStorage.
+
+| Biome | Native boost | Pick weight | Look (next) |
+| --- | --- | --- | --- |
+| Normal | — | 40 | Clear sky |
+| Ohio Fog | 5x | 14 | Dense green-grey fog, sodium lamps |
+| Sigma Eclipse | 8x | 10 | Dark sky, golden corona, rim light |
+| Grimace Storm | 6x | 12 | Purple rain, lightning flashes |
+| brainrot.exe Glitch | 10x | 8 | Datamosh skybox, flickering terrain, RGB fog |
+| Brainrot Rave | 7x | 16 | Hue-cycling sky, strobe lights, bass pulses |
+
+---
+
+## 7. Roster
+
+`BrainrotData.List` holds **197** entries, sorted by rarity. That is every
+entry in the brief (38 Common, 44 Uncommon, 42 Epic, 30 Legendary, 26 Mythic,
+17 Transcendent). The brief says 200, but three are missing from its list.
+Each entry has `Id`, `Name`, `Rarity`, `StarColor`, `NativeBiome`, `Tier`,
+`Cutscene` and `Index`.
+
+Ids are slugs of the names and are used as save keys, so **don't rename a
+Brainrot after launch** without a save migration.
+
+---
+
+## Next up
+1. DataStore persistence with session locking and autosave (profiles are in memory today).
+2. Inventory UI (grid, filters, equip, auto-skip / auto-equip inputs, storage upgrade).
+3. Biome lighting presets on the client.
+4. Hub map, obbies, plots, steal system, pickups.
+5. Workshop UI and recipes.
+6. Asset pass: sound ids, animations, meme models.
