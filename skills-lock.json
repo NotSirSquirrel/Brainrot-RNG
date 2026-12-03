@@ -1,0 +1,12 @@
+{
+  "skills": {
+    "orchestrator": {
+      "commit": "a897bbfc06be4f73cfdc1ae8198bdb9b28623da0",
+      "computedHash": "62269406baacca208663608d1a48d1fa8f17263373f66bc340936f98dba7fa75",
+      "skillPath": "skills/orchestrator/SKILL.md",
+      "source": "olivieropinotti/orchestrator-skill",
+      "sourceType": "github"
+    }
+  },
+  "version": 2
+}
