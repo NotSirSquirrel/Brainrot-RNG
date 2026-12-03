@@ -70,6 +70,7 @@ return function(t: any, deps: any)
 				AutoRoll = hud.AutoToggle.Holder,
 				QuickRoll = hud.QuickToggle.Holder,
 				Luck = hud.LuckHolder,
+				Store = hud.StoreHolder,
 			}
 			for name, gui in parts do
 				local min, max = rectOf(gui)
@@ -78,7 +79,7 @@ return function(t: any, deps: any)
 					string.format("%s is off-screen (%d,%d)-(%d,%d) in %dx%d", name, min.X, min.Y, max.X, max.Y, viewport.X, viewport.Y)
 				)
 			end
-			local names = { "Roll", "AutoRoll", "QuickRoll", "Luck" }
+			local names = { "Roll", "AutoRoll", "QuickRoll", "Luck", "Store" }
 			for i = 1, #names do
 				for j = i + 1, #names do
 					t.check(not overlaps(parts[names[i]], parts[names[j]]), names[i] .. " overlaps " .. names[j])
@@ -101,6 +102,60 @@ return function(t: any, deps: any)
 				t.check(height <= size.Y * 0.45, string.format("%s: bar covers too much height", name))
 				t.check(scale >= 0.5, string.format("%s: bar shrinks to %.2f, buttons too small to tap", name, scale))
 			end
+		end)
+	end)
+
+	t.describe("store", function()
+		local Store = deps.Store
+
+		local function textFits(label: any, what: string)
+			t.check(label.TextFits, what .. " text is cut off: " .. string.gsub(label.Text, "\n", " / "))
+		end
+
+		t.it("opens on screen with every pass card inside the panel", function()
+			Store.open(nil)
+			frames(40) -- let the open tween settle
+			local viewport = workspace.CurrentCamera.ViewportSize
+			local panel = Store._test.getPanel()
+			local pMin, pMax = rectOf(panel)
+			t.check(
+				pMin.X >= 0 and pMin.Y >= 0 and pMax.X <= viewport.X and pMax.Y <= viewport.Y,
+				string.format("store panel is off-screen in a %dx%d window", viewport.X, viewport.Y)
+			)
+			local count = 0
+			for key, card in Store._test.getCards() do
+				count += 1
+				local cMin, cMax = rectOf(card.Holder)
+				t.check(
+					cMin.X >= pMin.X and cMin.Y >= pMin.Y and cMax.X <= pMax.X and cMax.Y <= pMax.Y,
+					key .. " card spills out of the store panel"
+				)
+			end
+			t.eq(count, #deps.Gamepasses.List, "store cards")
+		end)
+
+		t.it("fits every pass's name, tagline, perks and button text", function()
+			for key, card in Store._test.getCards() do
+				local surface = card.Holder:FindFirstChild("Surface")
+				textFits(surface:FindFirstChild("PassName"), key .. " name")
+				textFits(surface:FindFirstChild("Tagline"), key .. " tagline")
+				textFits(surface:FindFirstChild("Perks"), key .. " perks")
+				textFits(card.Button, key .. " button")
+			end
+		end)
+
+		t.it("closes cleanly", function()
+			Store.close()
+			frames(20)
+			t.check(not Store.isOpen(), "store still open")
+		end)
+
+		t.it("locks the Quick Roll toggle unless the pass is owned", function()
+			local state = hud.State
+			t.check(state ~= nil, "no StateSync received yet")
+			local ownsQuick = state.Passes and state.Passes.QuickRoll == true
+			t.eq(hud.QuickToggle.Locked, not ownsQuick, "Quick Roll lock")
+			t.eq(hud.QuickToggle.LockBadge.Visible, not ownsQuick, "PASS badge")
 		end)
 	end)
 

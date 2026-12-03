@@ -36,7 +36,9 @@ local Shared = ReplicatedStorage:WaitForChild("Shared")
 local BrainrotData = require(Shared:WaitForChild("BrainrotData"))
 local RNG = require(Shared:WaitForChild("RNG"))
 local Presentation = require(Shared:WaitForChild("Presentation"))
+local Gamepasses = require(Shared:WaitForChild("Gamepasses"))
 local BiomeService = require(script.Parent.BiomeService)
+local GamepassService = require(script.Parent.GamepassService)
 local RateLimit = require(script.Parent.Parent.Util.RateLimit)
 
 type Brainrot = BrainrotData.Brainrot
@@ -76,6 +78,7 @@ export type RollResult = {
 	Outcome: RollOutcome,
 	Equipped: boolean,
 	Quick: boolean,
+	Fast: boolean, -- Speed Roll pass: shorter spin
 	Duration: number, -- seconds until the next roll may start
 }
 
@@ -97,8 +100,9 @@ local GLOBAL_TOPIC = "BrainrotGlobalRoll"
 
 local MAX_SETTING_THRESHOLD = 1e12
 
-local function storageSlots(profile: Profile): number
-	return BASE_STORAGE + profile.StorageLevel * STORAGE_PER_LEVEL
+local function storageSlots(player: Player, profile: Profile): number
+	local passSlots = if GamepassService.owns(player, "StoragePlus") then Gamepasses.STORAGE_PLUS_SLOTS else 0
+	return BASE_STORAGE + profile.StorageLevel * STORAGE_PER_LEVEL + passSlots
 end
 
 local function storageUpgradeCost(level: number): number
@@ -184,7 +188,7 @@ end
 -- Luck
 ---------------------------------------------------------------------------
 
-local function luckInputs(profile: Profile, bonus: boolean, single: number?): RNG.LuckInputs
+local function luckInputs(player: Player, profile: Profile, bonus: boolean, single: number?): RNG.LuckInputs
 	local now = os.clock()
 	local additive: { number } = {}
 	local multiplicative: { number } = {}
@@ -199,6 +203,10 @@ local function luckInputs(profile: Profile, bonus: boolean, single: number?): RN
 	end
 	for _, value in profile.Gear do
 		table.insert(additive, value)
+	end
+	-- VIP / VIP+ luck
+	for _, value in Gamepasses.luckMultipliers(GamepassService.ownedSet(player)) do
+		table.insert(multiplicative, value)
 	end
 	return {
 		Base = 1,
@@ -215,7 +223,7 @@ function RollService.getDisplayLuck(player: Player): number
 	if not profile then
 		return 1
 	end
-	return RNG.computeLuck(luckInputs(profile, false, nil))
+	return RNG.computeLuck(luckInputs(player, profile, false, nil))
 end
 
 ---------------------------------------------------------------------------
@@ -246,7 +254,7 @@ local function sync(player: Player)
 		Equipped = profile.Equipped,
 		Inventory = profile.Inventory,
 		StorageUsed = distinctStored(profile),
-		StorageSlots = storageSlots(profile),
+		StorageSlots = storageSlots(player, profile),
 		StorageUpgradeCost = if profile.StorageLevel < MAX_STORAGE_LEVEL
 			then storageUpgradeCost(profile.StorageLevel)
 			else nil,
@@ -256,6 +264,7 @@ local function sync(player: Player)
 		PendingSingleRoll = profile.PendingSingleRoll,
 		Biome = BiomeService.get(),
 		BusyFor = math.max(0, profile.BusyUntil - now),
+		Passes = GamepassService.ownedSet(player),
 	})
 end
 
@@ -350,7 +359,7 @@ local function doRoll(player: Player, profile: Profile): RollResult
 	local single = profile.PendingSingleRoll
 	profile.PendingSingleRoll = nil
 
-	local luck = RNG.computeLuck(luckInputs(profile, bonus, single))
+	local luck = RNG.computeLuck(luckInputs(player, profile, bonus, single))
 	local biome: BiomeName = BiomeService.get() :: any
 	local item = RNG.roll(luck, biome, function()
 		return rng:NextNumber()
@@ -369,7 +378,7 @@ local function doRoll(player: Player, profile: Profile): RollResult
 	elseif profile.Inventory[item.Id] then
 		profile.Inventory[item.Id] += 1
 		outcome = "Stored"
-	elseif distinctStored(profile) >= storageSlots(profile) then
+	elseif distinctStored(profile) >= storageSlots(player, profile) then
 		outcome = "StorageFull"
 	else
 		profile.Inventory[item.Id] = 1
@@ -386,9 +395,11 @@ local function doRoll(player: Player, profile: Profile): RollResult
 	end
 
 	-- Pacing: the next roll waits for this roll's presentation to finish.
-	local quick = settings.QuickRoll
-	local presentation = Presentation.announceDelay(item.Cutscene, quick)
-	local duration = Presentation.reservedTime(item.Cutscene, quick)
+	-- Quick Roll needs its pass (re-checked here, not just when toggled).
+	local quick = settings.QuickRoll and GamepassService.owns(player, "QuickRoll")
+	local fast = GamepassService.owns(player, "SpeedRoll")
+	local presentation = Presentation.announceDelay(item.Cutscene, quick, fast)
+	local duration = Presentation.reservedTime(item.Cutscene, quick, fast)
 	profile.BusyUntil = now + duration
 
 	local leaderstats = player:FindFirstChild("leaderstats")
@@ -406,6 +417,7 @@ local function doRoll(player: Player, profile: Profile): RollResult
 		Outcome = outcome,
 		Equipped = equipped,
 		Quick = quick,
+		Fast = fast,
 		Duration = duration,
 	}
 	send(RollResultRemote, player, result)
@@ -460,6 +472,8 @@ local function handleSetSetting(player: Player, name: unknown, value: unknown)
 		end
 		if name == "AutoRoll" then
 			settings.AutoRoll = value
+		elseif value and not GamepassService.owns(player, "QuickRoll") then
+			return -- Quick Roll is a game pass
 		else
 			settings.QuickRoll = value
 		end
@@ -591,6 +605,7 @@ function RollService.queueSingleRollPotion(player: Player, multiplier: number): 
 	return true
 end
 
+-- Raw cash change (costs, refunds, admin). Not affected by passes.
 function RollService.addCash(player: Player, amount: number)
 	local profile = profiles[player]
 	if not profile or not isFiniteNumber(amount) then
@@ -598,6 +613,15 @@ function RollService.addCash(player: Player, amount: number)
 	end
 	profile.Cash = math.max(0, profile.Cash + amount)
 	sync(player)
+end
+
+-- Earned cash (pedestals, coin pickups): doubled by the 2x Cash pass.
+function RollService.addIncome(player: Player, amount: number)
+	if not isFiniteNumber(amount) or amount <= 0 then
+		return
+	end
+	local multiplier = if GamepassService.owns(player, "DoubleCash") then Gamepasses.CASH_MULTIPLIER else 1
+	RollService.addCash(player, amount * multiplier)
 end
 
 -- Removes copies of a Brainrot (crafting). Returns false if the player lacks them.
@@ -625,7 +649,7 @@ end
 
 function RollService.storageSlots(player: Player): number
 	local profile = profiles[player]
-	return if profile then storageSlots(profile) else 0
+	return if profile then storageSlots(player, profile) else 0
 end
 
 function RollService.storageUpgradeCost(level: number): number
@@ -710,6 +734,15 @@ function RollService.start()
 		for player in profiles do
 			sync(player)
 		end
+	end)
+
+	-- A pass bought mid-session applies at once (luck, slots, Quick Roll).
+	GamepassService.Changed:Connect(function(player: Player)
+		local profile = profiles[player]
+		if profile and not GamepassService.owns(player, "QuickRoll") then
+			profile.Settings.QuickRoll = false
+		end
+		sync(player)
 	end)
 
 	subscribeGlobal()

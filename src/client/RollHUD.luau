@@ -45,6 +45,8 @@ type Toggle = {
 	Stroke: UIStroke,
 	Gradient: UIGradient,
 	On: boolean,
+	Locked: boolean,
+	LockBadge: any,
 }
 
 function RollHUD.new(remotes: Folder)
@@ -88,6 +90,10 @@ function RollHUD.new(remotes: Folder)
 	self.QuickToggle = self:_buildToggle(root, "QUICK ROLL", "QuickRoll", UDim2.new(0.5, 132, 1, -12), Vector2.new(0, 1))
 	self:_buildLuckPill(root)
 	self:_buildBiomePill(gui)
+	self:_buildStoreButton(root)
+
+	-- Set by the client bootstrap: open the store (optionally at a pass).
+	self.OpenStore = nil :: ((passKey: string?) -> ())?
 
 	return self
 end
@@ -259,7 +265,27 @@ function RollHUD._buildToggle(self: any, root: any, text: string, setting: strin
 		Stroke = stroke,
 		Gradient = gradient,
 		On = false,
+		Locked = false,
+		LockBadge = nil,
 	}
+
+	-- "PASS" badge shown while the toggle needs a game pass.
+	local badge = make("TextLabel", {
+		AnchorPoint = Vector2.new(1, 0.5),
+		Position = UDim2.new(1, -4, 0, 2),
+		Size = UDim2.fromOffset(58, 20),
+		BackgroundColor3 = Color3.fromHex("FFC83D"),
+		Font = UIKit.FONT_HEAVY,
+		Text = "PASS",
+		TextSize = 12,
+		TextColor3 = INK,
+		Visible = false,
+		ZIndex = 12,
+		Parent = holder,
+	})
+	UIKit.round(badge)
+	UIKit.stroke(badge, INK, 1.5, 0.2)
+	toggle.LockBadge = badge
 
 	local button = make("TextButton", {
 		BackgroundTransparency = 1,
@@ -270,11 +296,28 @@ function RollHUD._buildToggle(self: any, root: any, text: string, setting: strin
 	})
 	UIKit.pressable(button, holder.Scale)
 	button.Activated:Connect(function()
+		if toggle.Locked then
+			local open = self.OpenStore
+			if open then
+				open(setting)
+			end
+			return
+		end
 		local nextValue = not toggle.On
 		self:_renderToggle(toggle, nextValue) -- optimistic; StateSync confirms
 		self.Remotes.SetSetting:FireServer(setting, nextValue)
 	end)
 	return toggle
+end
+
+function RollHUD._setLocked(_self: any, toggle: Toggle, locked: boolean)
+	if toggle.Locked == locked then
+		return
+	end
+	toggle.Locked = locked
+	toggle.LockBadge.Visible = locked
+	toggle.Track.BackgroundTransparency = if locked then 0.7 else 0.2
+	toggle.Knob.BackgroundTransparency = if locked then 0.6 else 0
 end
 
 function RollHUD._renderToggle(_self: any, toggle: Toggle, on: boolean)
@@ -292,6 +335,45 @@ function RollHUD._renderToggle(_self: any, toggle: Toggle, on: boolean)
 		UIKit.tween(toggle.Stroke, 0.3, { Color = Color3.fromRGB(90, 86, 120), Thickness = 2, Transparency = 0.2 })
 	end
 	UIKit.punch(toggle.Holder.Scale, 0.08)
+end
+
+---------------------------------------------------------------------------
+-- Store button (above Auto Roll)
+---------------------------------------------------------------------------
+
+function RollHUD._buildStoreButton(self: any, root: any)
+	local holder, surface = UIKit.card(root, UDim2.fromOffset(150, 40), UDim2.new(0.5, -140, 1, -74), Vector2.new(1, 1))
+	surface.BackgroundColor3 = Color3.new(1, 1, 1)
+	local gradient = UIKit.gradient(surface, Color3.fromHex("FFE36B"), Color3.fromHex("FF8A00"), 100)
+	UIKit.stroke(surface, Color3.new(1, 1, 1), 2, 0.15)
+	UIKit.sheen(surface)
+	UIKit.flowGradient(gradient, 0.7)
+	local label = make("TextLabel", {
+		BackgroundTransparency = 1,
+		Size = UDim2.fromScale(1, 1),
+		Font = UIKit.FONT_DISPLAY,
+		Text = "STORE",
+		TextSize = 20,
+		TextColor3 = Color3.new(1, 1, 1),
+		ZIndex = 4,
+		Parent = surface,
+	})
+	UIKit.textStroke(label, INK, 2, 0.1)
+	local button = make("TextButton", {
+		BackgroundTransparency = 1,
+		Size = UDim2.fromScale(1, 1),
+		Text = "",
+		ZIndex = 10,
+		Parent = surface,
+	})
+	UIKit.pressable(button, holder.Scale)
+	button.Activated:Connect(function()
+		local open = self.OpenStore
+		if open then
+			open(nil)
+		end
+	end)
+	self.StoreHolder = holder
 end
 
 ---------------------------------------------------------------------------
@@ -440,6 +522,8 @@ function RollHUD.applyState(self: any, state: any)
 	local previous = self.State
 	self.State = state
 
+	local passes = state.Passes or {}
+	self:_setLocked(self.QuickToggle, not passes.QuickRoll)
 	self:_renderToggle(self.AutoToggle, state.Settings.AutoRoll)
 	self:_renderToggle(self.QuickToggle, state.Settings.QuickRoll)
 

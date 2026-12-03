@@ -54,7 +54,7 @@ can spoof one.
 luck = (1 + Σ additive) × Π multiplicative × (2 on every 10th roll) × (mega-potion, one roll)
 ```
 - Additive: gauntlets (permanent, per hand slot), Easy Obby +0.3 / Hard Obby +0.5 (60 s), steal boost.
-- Multiplicative: Rizz Potions.
+- Multiplicative: Rizz Potions, VIP (x1.2) and VIP+ (x1.25) game passes.
 - Re-applying a buff from the same source refreshes its timer instead of stacking.
 - Every 10th roll is a **2x Bonus Roll**. Ten pips track progress, and the button turns gold before the bonus roll.
 
@@ -94,6 +94,7 @@ rare items without letting commons "overflow".
 
 ### Server API for other systems
 `RollService.addBuff`, `setGear`, `queueSingleRollPotion`, `addCash`,
+`addIncome` (use this for base income so 2x Cash applies),
 `consumeBrainrot`, `getProfile`, `getDisplayLuck`.
 
 ---
@@ -202,6 +203,25 @@ biome and its end time are replicated as attributes on ReplicatedStorage.
 | Grimace Storm | 6x | 12 | Purple rain, lightning flashes |
 | brainrot.exe Glitch | 10x | 8 | Datamosh skybox, flickering terrain, RGB fog |
 | Brainrot Rave | 7x | 16 | Hue-cycling sky, strobe lights, bass pulses |
+
+---
+
+## 6b. Game passes (Built)
+
+These follow Sol's RNG: luck passes, quality-of-life passes for rolling, and storage. Cash is doubled instead of a second luck tier.
+The catalog lives in `src/shared/Gamepasses.luau` and the README has the price table.
+
+- **GamepassService** (server) is the only source of truth. It checks
+  `UserOwnsGamePassAsync` on join, with retries, and grants a pass on
+  `PromptGamePassPurchaseFinished`. It mirrors ownership to `Pass_<Key>`
+  player attributes so other clients can draw tags.
+- **Gating** happens on the server.
+  - Quick Roll can't be switched on without the pass. It is also ignored at roll time, and switches off if the pass is lost.
+  - Speed Roll shortens the spin and the reserved wait. It is never shorter than the cutscene, and a check covers that.
+- **Store** (client) is a modal with one card per pass. Each card shows its live price and an OWNED state.
+  - The HUD's gold STORE button opens it.
+  - So does clicking the locked Quick Roll toggle, which shows a PASS badge.
+- **Tags** (client): VIP and VIP+ chat prefixes, plus a nameplate showing the badge and the equipped Brainrot.
 
 ---
 

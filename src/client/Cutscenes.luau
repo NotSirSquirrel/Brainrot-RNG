@@ -959,7 +959,7 @@ function Cutscenes.play(result: any, forceQuick: boolean?)
 			finalizeCard(item, result, 1.0)
 			return
 		end
-		spin(item, Presentation.SPIN_TIME, false)
+		spin(item, Presentation.spinTime(result.Fast == true), false)
 		playSound(SOUNDS.Reveal, 0.6)
 		finalizeCard(item, result, 1.4)
 		return
@@ -967,7 +967,7 @@ function Cutscenes.play(result: any, forceQuick: boolean?)
 
 	-- Star tiers: optional spin teaser, then the cutscene.
 	if not quick then
-		spin(item, Presentation.SPIN_TIME, true)
+		spin(item, Presentation.spinTime(result.Fast == true), true)
 	end
 	hud:setVisible(false)
 

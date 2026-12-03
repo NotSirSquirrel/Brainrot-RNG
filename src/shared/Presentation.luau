@@ -7,6 +7,8 @@
 	"cutsceneLength <= reserved time" lives in tests/specs/Presentation.spec.luau.
 ]]
 
+local Gamepasses = require(script.Parent.Gamepasses)
+
 local Presentation = {}
 
 export type CutsceneKind = "None" | "Star4" | "Star8" | "Global"
@@ -90,16 +92,25 @@ function Presentation.cutsceneLength(kind: CutsceneKind): number
 		+ Presentation.FADE_OUT
 end
 
+-- Spin length; the Speed Roll pass shortens it.
+function Presentation.spinTime(fast: boolean?): number
+	return Presentation.SPIN_TIME * (if fast then Gamepasses.SPEED_ROLL_SPIN else 1)
+end
+
 -- How long the server makes the player wait before the next roll.
-function Presentation.reservedTime(kind: CutsceneKind, quick: boolean): number
-	local presentation = (if quick then 0 else Presentation.SPIN_TIME) + Presentation.RESERVED[kind]
+-- quick: Quick Roll (skip the spin). fast: Speed Roll pass.
+function Presentation.reservedTime(kind: CutsceneKind, quick: boolean, fast: boolean?): number
+	local presentation = (if quick then 0 else Presentation.spinTime(fast)) + Presentation.RESERVED[kind]
 	local cooldown = if quick then Presentation.QUICK_ROLL_COOLDOWN else Presentation.ROLL_COOLDOWN
+	if fast then
+		cooldown *= Gamepasses.SPEED_ROLL_COOLDOWN
+	end
 	return math.max(presentation, cooldown)
 end
 
 -- When the server may announce: after the roller's own reveal.
-function Presentation.announceDelay(kind: CutsceneKind, quick: boolean): number
-	return (if quick then 0 else Presentation.SPIN_TIME) + Presentation.RESERVED[kind]
+function Presentation.announceDelay(kind: CutsceneKind, quick: boolean, fast: boolean?): number
+	return (if quick then 0 else Presentation.spinTime(fast)) + Presentation.RESERVED[kind]
 end
 
 return Presentation

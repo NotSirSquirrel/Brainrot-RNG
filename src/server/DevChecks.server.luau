@@ -24,6 +24,7 @@ local TestKit = require(Shared:WaitForChild("TestKit"))
 
 local Server = script.Parent
 local RollService = require(Server:WaitForChild("Services"):WaitForChild("RollService"))
+local GamepassService = require(Server:WaitForChild("Services"):WaitForChild("GamepassService"))
 local RateLimit = require(Server:WaitForChild("Util"):WaitForChild("RateLimit"))
 
 local Tests = ServerStorage:WaitForChild("Tests")
@@ -42,7 +43,9 @@ local function runAll(player: Player): TestKit.Results
 		RNG = require(Shared:WaitForChild("RNG")),
 		Presentation = require(Shared:WaitForChild("Presentation")),
 		ColorUtil = require(Shared:WaitForChild("ColorUtil")),
+		Gamepasses = require(Shared:WaitForChild("Gamepasses")),
 		RollService = RollService,
+		GamepassService = GamepassService,
 		RateLimit = RateLimit,
 		ReplicatedStorage = ReplicatedStorage,
 		Player = player,

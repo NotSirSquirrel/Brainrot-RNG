@@ -92,6 +92,7 @@ local deps = {
 	RNG = fakeRequire(shared.RNG),
 	Presentation = fakeRequire(shared.Presentation),
 	ColorUtil = fakeRequire(shared.ColorUtil),
+	Gamepasses = fakeRequire(shared.Gamepasses),
 }
 
 local results = TestKit.newResults()

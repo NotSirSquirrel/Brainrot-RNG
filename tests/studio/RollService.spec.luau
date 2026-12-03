@@ -13,7 +13,15 @@ return function(t: any, deps: any)
 	local ReplicatedStorage = deps.ReplicatedStorage
 	local player: Player = deps.Player
 	local hooks = RollService._test
+	local GamepassService = deps.GamepassService
+	local PASS_KEYS = { "VIP", "VIPPlus", "QuickRoll", "SpeedRoll", "StoragePlus", "DoubleCash" }
 
+	-- These checks assume no game passes (luck = 1, base storage);
+	-- tests/studio/Gamepasses.spec.luau covers the passes.
+	local originalPasses = GamepassService.ownedSet(player)
+	for _, key in PASS_KEYS do
+		GamepassService._test.set(player, key, false)
+	end
 	local original = hooks.swapProfile(player, nil)
 	hooks.mute(player, true)
 
@@ -66,8 +74,9 @@ return function(t: any, deps: any)
 				hooks.handleSetSetting(player, "QuickRoll", "yes")
 				t.eq(profile.Settings.AutoRoll, false)
 				t.eq(profile.Settings.QuickRoll, false)
-				hooks.handleSetSetting(player, "QuickRoll", true)
-				t.eq(profile.Settings.QuickRoll, true)
+				hooks.handleSetSetting(player, "AutoRoll", true)
+				t.eq(profile.Settings.AutoRoll, true)
+				profile.Settings.AutoRoll = false
 			end)
 
 			t.it("ignores unknown setting names", function()
@@ -291,7 +300,10 @@ return function(t: any, deps: any)
 		end)
 	end)
 
-	-- Always restore the real profile, even if a case crashed.
+	-- Always restore the real profile and passes, even if a case crashed.
+	for _, key in PASS_KEYS do
+		GamepassService._test.set(player, key, originalPasses[key] == true)
+	end
 	hooks.swapProfile(player, original)
 	hooks.mute(player, false)
 	RateLimit.reset(player)

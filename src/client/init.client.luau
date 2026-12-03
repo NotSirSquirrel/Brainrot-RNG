@@ -8,6 +8,8 @@ local Announcer = require(script:WaitForChild("Announcer"))
 local AuraRenderer = require(script:WaitForChild("AuraRenderer"))
 local Cutscenes = require(script:WaitForChild("Cutscenes"))
 local RollHUD = require(script:WaitForChild("RollHUD"))
+local Store = require(script:WaitForChild("Store"))
+local Tags = require(script:WaitForChild("Tags"))
 
 local remotes = ReplicatedStorage:WaitForChild("Remotes") :: Folder
 
@@ -15,9 +17,15 @@ local hud = RollHUD.new(remotes)
 Cutscenes.init(hud)
 Announcer.init(remotes)
 AuraRenderer.start()
+Store.init()
+Tags.start()
+hud.OpenStore = function(passKey: string?)
+	Store.open(passKey)
+end
 
 ;(remotes:WaitForChild("StateSync") :: RemoteEvent).OnClientEvent:Connect(function(state)
 	hud:applyState(state)
+	Store.applyState(state)
 end)
 
 -- Roll results play one at a time. The server already spaces rolls by their
@@ -65,6 +73,7 @@ if RunService:IsStudio() then
 			Cutscenes = Cutscenes,
 			AuraRenderer = AuraRenderer,
 			RollHUD = RollHUD,
+			Store = Store,
 			UIKit = UIKit,
 			BrainrotData = require(Shared:WaitForChild("BrainrotData")),
 			ColorUtil = require(Shared:WaitForChild("ColorUtil")),

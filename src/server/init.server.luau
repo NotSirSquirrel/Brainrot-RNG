@@ -4,7 +4,9 @@
 local Services = script:WaitForChild("Services")
 
 local BiomeService = require(Services:WaitForChild("BiomeService"))
+local GamepassService = require(Services:WaitForChild("GamepassService"))
 local RollService = require(Services:WaitForChild("RollService"))
 
 BiomeService.start()
+GamepassService.start()
 RollService.start()
