@@ -218,6 +218,15 @@ Brainrot after launch** without a save migration.
 
 ---
 
+## 8. Checks (Built)
+
+See the README's Checks table. The specs live in `tests/specs` (pure logic,
+run by Lune on CI and by Studio), `tests/studio` (server integration, Studio
+only) and `src/client/Dev/VisualChecks.luau` (client visuals, Studio only).
+Pacing and cutscene timings come from one module (`src/shared/Presentation.luau`),
+so the check "every cutscene fits in the time the server reserves" covers
+both sides.
+
 ## Next up
 1. DataStore persistence with session locking and autosave (profiles are in memory today).
 2. Inventory UI (grid, filters, equip, auto-skip / auto-equip inputs, storage upgrade).
