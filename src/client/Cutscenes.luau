@@ -195,14 +195,14 @@ function Cutscenes.init(hudRef: any)
 		Parent = gui,
 	})
 	letterTop = make("Frame", {
-		Size = UDim2.new(1, 0, 0.12, 0),
+		Size = UDim2.fromScale(1, 0.12),
 		Position = UDim2.fromScale(0, -0.12),
 		BackgroundColor3 = Color3.new(0, 0, 0),
 		ZIndex = 25,
 		Parent = gui,
 	})
 	letterBottom = make("Frame", {
-		Size = UDim2.new(1, 0, 0.12, 0),
+		Size = UDim2.fromScale(1, 0.12),
 		Position = UDim2.fromScale(0, 1),
 		BackgroundColor3 = Color3.new(0, 0, 0),
 		ZIndex = 25,
@@ -252,7 +252,7 @@ function Cutscenes._buildCard()
 
 	cardTier = make("TextLabel", {
 		BackgroundTransparency = 1,
-		Position = UDim2.new(0, 20, 0, 66),
+		Position = UDim2.fromOffset(20, 66),
 		Size = UDim2.new(0.5, -20, 0, 26),
 		Font = UIKit.FONT_DISPLAY,
 		Text = "",
@@ -812,7 +812,7 @@ local function playStar(item: Brainrot, opts: StarOptions)
 			end
 			for _, line in scanlines do
 				if math.random() < 0.25 then
-					line.Position = UDim2.new(0, 0, math.random(), 0)
+					line.Position = UDim2.fromScale(0, math.random())
 					line.Size = UDim2.new(1, 0, 0, rand(2, 14))
 					line.BackgroundColor3 = if math.random() < 0.5 then color else WHITE
 					line.BackgroundTransparency = rand(0.3, 0.9)

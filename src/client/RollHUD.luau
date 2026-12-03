@@ -105,8 +105,8 @@ end
 -- Roll button
 ---------------------------------------------------------------------------
 
-function RollHUD:_buildRollButton(root: any)
-	local holder, surface = UIKit.card(root, UDim2.fromOffset(236, 80), UDim2.new(0.5, 0, 1, 0), Vector2.new(0.5, 1))
+function RollHUD._buildRollButton(self: any, root: any)
+	local holder, surface = UIKit.card(root, UDim2.fromOffset(236, 80), UDim2.fromScale(0.5, 1), Vector2.new(0.5, 1))
 	surface.BackgroundColor3 = Color3.new(1, 1, 1)
 	self.RollGradient = UIKit.gradient(surface, ROLL_FROM, ROLL_TO, 100)
 	self.RollStroke = UIKit.stroke(surface, Color3.new(1, 1, 1), 2.5, 0.15)
@@ -181,7 +181,7 @@ function RollHUD:_buildRollButton(root: any)
 	self.RollSurface = surface
 end
 
-function RollHUD:requestRoll()
+function RollHUD.requestRoll(self: any)
 	local state = self.State
 	if state and state.Settings.AutoRoll then
 		return -- the server rolls for you while Auto Roll is on
@@ -197,7 +197,7 @@ function RollHUD:requestRoll()
 	self.Remotes.RequestRoll:FireServer()
 end
 
-function RollHUD:onRollResult(result: any)
+function RollHUD.onRollResult(self: any, result: any)
 	self.BusyUntil = os.clock() + result.Duration
 	local bar = self.CooldownBar
 	bar.Size = UDim2.fromScale(1, 1)
@@ -209,7 +209,7 @@ end
 -- Toggles
 ---------------------------------------------------------------------------
 
-function RollHUD:_buildToggle(root: any, text: string, setting: string, position: UDim2, anchor: Vector2): Toggle
+function RollHUD._buildToggle(self: any, root: any, text: string, setting: string, position: UDim2, anchor: Vector2): Toggle
 	local holder, surface = UIKit.card(root, UDim2.fromOffset(160, 54), position, anchor)
 	surface.BackgroundColor3 = Color3.new(1, 1, 1)
 	local gradient = UIKit.gradient(surface, OFF_COLOR, UIKit.darken(OFF_COLOR, 0.3), 90)
@@ -277,7 +277,7 @@ function RollHUD:_buildToggle(root: any, text: string, setting: string, position
 	return toggle
 end
 
-function RollHUD:_renderToggle(toggle: Toggle, on: boolean)
+function RollHUD._renderToggle(self: any, toggle: Toggle, on: boolean)
 	if toggle.On == on then
 		return
 	end
@@ -298,7 +298,7 @@ end
 -- Luck pill + bonus pips
 ---------------------------------------------------------------------------
 
-function RollHUD:_buildLuckPill(root: any)
+function RollHUD._buildLuckPill(self: any, root: any)
 	local holder, surface = UIKit.card(root, UDim2.fromOffset(270, 36), UDim2.new(0.5, 0, 1, -94), Vector2.new(0.5, 1))
 	surface.BackgroundColor3 = Color3.fromRGB(20, 18, 32)
 	surface.BackgroundTransparency = 0.1
@@ -375,7 +375,7 @@ end
 -- Biome pill (top center)
 ---------------------------------------------------------------------------
 
-function RollHUD:_buildBiomePill(gui: any)
+function RollHUD._buildBiomePill(self: any, gui: any)
 	local holder, surface = UIKit.card(gui, UDim2.fromOffset(280, 40), UDim2.new(0.5, 0, 0, 14), Vector2.new(0.5, 0))
 	surface.BackgroundColor3 = Color3.new(1, 1, 1)
 	UIKit.round(surface)
@@ -436,7 +436,7 @@ end
 -- State
 ---------------------------------------------------------------------------
 
-function RollHUD:applyState(state: any)
+function RollHUD.applyState(self: any, state: any)
 	local previous = self.State
 	self.State = state
 
@@ -496,7 +496,7 @@ function RollHUD:applyState(state: any)
 end
 
 -- Slides the bar off-screen during cutscenes and back afterwards.
-function RollHUD:setVisible(visible: boolean)
+function RollHUD.setVisible(self: any, visible: boolean)
 	if self.Visible == visible then
 		return
 	end

@@ -56,7 +56,10 @@ function TestKit.run(specName: string, spec: (Context, any) -> (), deps: any, re
 		end,
 		it = function(name, body)
 			local fullName = table.concat(prefix, " > ") .. " > " .. name
-			local ok, err = pcall(body)
+			local ok, err = pcall(function(): any
+				body()
+				return nil
+			end)
 			if ok then
 				out.Passed += 1
 			else
@@ -96,7 +99,10 @@ function TestKit.run(specName: string, spec: (Context, any) -> (), deps: any, re
 		end,
 	}
 
-	local ok, err = pcall(spec, ctx, deps)
+	local ok, err = pcall(function(): any
+		spec(ctx, deps)
+		return nil
+	end)
 	if not ok then
 		out.Failed += 1
 		table.insert(out.Failures, { Name = specName .. " (spec crashed)", Message = tostring(err) })

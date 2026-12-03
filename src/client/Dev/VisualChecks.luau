@@ -65,7 +65,7 @@ return function(t: any, deps: any)
 			hud:setVisible(true)
 			frames(40) -- let the slide-in tween settle
 			local viewport = workspace.CurrentCamera.ViewportSize
-			local parts = {
+			local parts: { [string]: GuiObject } = {
 				Roll = hud.RollHolder,
 				AutoRoll = hud.AutoToggle.Holder,
 				QuickRoll = hud.QuickToggle.Holder,
@@ -87,7 +87,7 @@ return function(t: any, deps: any)
 		end)
 
 		t.it("scales to fit phone, tablet and desktop screens", function()
-			local screens = {
+			local screens: { [string]: Vector2 } = {
 				["iPhone SE landscape"] = Vector2.new(667, 375),
 				["Small Android landscape"] = Vector2.new(640, 360),
 				["iPad"] = Vector2.new(1024, 768),

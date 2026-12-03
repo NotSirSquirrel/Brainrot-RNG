@@ -37,13 +37,14 @@ end
 
 local function pickNext(): BiomeName
 	local total = 0
-	for _, name in BrainrotData.BiomeOrder do
+	local order: { BiomeName } = BrainrotData.BiomeOrder
+	for _, name in order do
 		if name ~= current then
 			total += BrainrotData.Biomes[name].ChooseWeight
 		end
 	end
 	local target = rng:NextNumber() * total
-	for _, name in BrainrotData.BiomeOrder do
+	for _, name in order do
 		if name ~= current then
 			target -= BrainrotData.Biomes[name].ChooseWeight
 			if target < 0 then

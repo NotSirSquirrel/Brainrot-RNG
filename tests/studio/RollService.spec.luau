@@ -90,7 +90,8 @@ return function(t: any, deps: any)
 			t.it("refuses junk ids", function()
 				local profile = fresh()
 				profile.Inventory.gigachad = 1
-				for _, value in { 5, {}, string.rep("a", 500), "not_a_brainrot" } do
+				local junk: { any } = { 5, {}, string.rep("a", 500), "not_a_brainrot" }
+				for _, value in junk do
 					hooks.handleEquip(player, value)
 					RateLimit.reset(player)
 				end

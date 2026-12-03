@@ -201,7 +201,7 @@ end
 function UIKit.flowGradient(gradient: UIGradient, speed: number?): () -> ()
 	local t = 0
 	local rate = speed or 0.6
-	local connection = RunService.RenderStepped:Connect(function(dt)
+	local connection = RunService.RenderStepped:Connect(function(dt: number)
 		t += dt * rate
 		gradient.Offset = Vector2.new(math.sin(t) * 0.5, 0)
 	end)
@@ -277,7 +277,11 @@ end
 -- Continuous shake under a key (0 removes it). Used for god-aura proximity.
 function UIKit.setAmbientShake(key: string, intensity: number)
 	ensureShakeLoop()
-	ambient[key] = if intensity > 0 then intensity else nil
+	if intensity > 0 then
+		ambient[key] = intensity
+	else
+		ambient[key] = nil
+	end
 end
 
 return UIKit

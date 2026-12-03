@@ -89,16 +89,18 @@ end
 -- Biomes
 ---------------------------------------------------------------------------
 
-BrainrotData.Biomes = {
+local BIOMES: { [BiomeName]: BiomeInfo } = {
 	Normal = { Name = "Normal", DisplayName = "Normal", NativeMultiplier = 1, ChooseWeight = 40, Tint = Color3.fromHex("FFFFFF") },
 	OhioFog = { Name = "OhioFog", DisplayName = "Ohio Fog", NativeMultiplier = 5, ChooseWeight = 14, Tint = Color3.fromHex("9DB58A") },
 	SigmaEclipse = { Name = "SigmaEclipse", DisplayName = "Sigma Eclipse", NativeMultiplier = 8, ChooseWeight = 10, Tint = Color3.fromHex("FFD36B") },
 	GrimaceStorm = { Name = "GrimaceStorm", DisplayName = "Grimace Storm", NativeMultiplier = 6, ChooseWeight = 12, Tint = Color3.fromHex("8A3FFC") },
 	Glitch = { Name = "Glitch", DisplayName = "brainrot.exe Glitch", NativeMultiplier = 10, ChooseWeight = 8, Tint = Color3.fromHex("00FFB2") },
 	Rave = { Name = "Rave", DisplayName = "Brainrot Rave", NativeMultiplier = 7, ChooseWeight = 16, Tint = Color3.fromHex("FF2BD6") },
-} :: { [BiomeName]: BiomeInfo }
+}
+BrainrotData.Biomes = BIOMES
 
-BrainrotData.BiomeOrder = { "Normal", "OhioFog", "SigmaEclipse", "GrimaceStorm", "Glitch", "Rave" } :: { BiomeName }
+local BIOME_ORDER: { BiomeName } = { "Normal", "OhioFog", "SigmaEclipse", "GrimaceStorm", "Glitch", "Rave" }
+BrainrotData.BiomeOrder = BIOME_ORDER
 
 ---------------------------------------------------------------------------
 -- Optional custom animations per tier, applied on equip by the client.

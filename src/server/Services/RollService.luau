@@ -351,7 +351,7 @@ local function doRoll(player: Player, profile: Profile): RollResult
 	profile.PendingSingleRoll = nil
 
 	local luck = RNG.computeLuck(luckInputs(profile, bonus, single))
-	local biome = BiomeService.get()
+	local biome: BiomeName = BiomeService.get() :: any
 	local item = RNG.roll(luck, biome, function()
 		return rng:NextNumber()
 	end)
@@ -572,7 +572,11 @@ function RollService.setGear(player: Player, slot: string, additiveLuck: number?
 	if additiveLuck ~= nil and not isFiniteNumber(additiveLuck) then
 		return
 	end
-	profile.Gear[slot] = additiveLuck
+	if additiveLuck == nil then
+		profile.Gear[slot] = nil
+	else
+		profile.Gear[slot] = additiveLuck
+	end
 	sync(player)
 end
 
@@ -607,7 +611,11 @@ function RollService.consumeBrainrot(player: Player, id: string, count: number):
 		return false
 	end
 	local left = owned - count
-	profile.Inventory[id] = if left > 0 then left else nil
+	if left > 0 then
+		profile.Inventory[id] = left
+	else
+		profile.Inventory[id] = nil
+	end
 	if left == 0 and profile.Equipped == id then
 		equip(player, profile, nil)
 	end
@@ -666,7 +674,11 @@ RollService._test = {
 	-- Stop RollResult / StateSync / announcements reaching the client.
 	mute = function(player: Player, value: boolean)
 		studioOnly()
-		muted[player] = if value then true else nil
+		if value then
+			muted[player] = true
+		else
+			muted[player] = nil
+		end
 	end,
 	-- Make the next roll return this Brainrot (luck and pacing still apply).
 	forceNext = function(player: Player, id: string)
