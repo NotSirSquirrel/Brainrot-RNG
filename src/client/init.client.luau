@@ -1,7 +1,8 @@
 --!strict
--- Client bootstrap: HUD, cutscenes, auras, announcements.
+-- Client bootstrap: HUD, cutscenes, auras, announcements (+ Studio checks).
 
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local RunService = game:GetService("RunService")
 
 local Announcer = require(script:WaitForChild("Announcer"))
 local AuraRenderer = require(script:WaitForChild("AuraRenderer"))
@@ -44,3 +45,52 @@ end
 	table.insert(queue, result)
 	pump()
 end)
+
+---------------------------------------------------------------------------
+-- Studio only: visual checks + dev panel
+---------------------------------------------------------------------------
+
+if RunService:IsStudio() then
+	local Shared = ReplicatedStorage:WaitForChild("Shared")
+	local DevConfig = require(Shared:WaitForChild("DevConfig"))
+	local TestKit = require(Shared:WaitForChild("TestKit"))
+	local UIKit = require(script:WaitForChild("UIKit"))
+	local Dev = script:WaitForChild("Dev")
+	local VisualChecks = require(Dev:WaitForChild("VisualChecks"))
+	local DevPanel = require(Dev:WaitForChild("DevPanel"))
+
+	local function runClientChecks(full: boolean): TestKit.Results
+		return TestKit.run("Visual", VisualChecks :: any, {
+			Hud = hud,
+			Cutscenes = Cutscenes,
+			AuraRenderer = AuraRenderer,
+			RollHUD = RollHUD,
+			UIKit = UIKit,
+			BrainrotData = require(Shared:WaitForChild("BrainrotData")),
+			ColorUtil = require(Shared:WaitForChild("ColorUtil")),
+			Presentation = require(Shared:WaitForChild("Presentation")),
+			Full = full,
+		})
+	end
+
+	if DevConfig.ShowDevPanel then
+		DevPanel.start({ UIKit = UIKit, Cutscenes = Cutscenes, RunClientChecks = runClientChecks })
+	end
+
+	if DevConfig.RunChecksOnPlay then
+		task.spawn(function()
+			task.wait(3) -- let the character and HUD settle
+			local results = runClientChecks(false)
+			local report = TestKit.format("[DevChecks] Client", results)
+			if results.Failed > 0 then
+				warn(report)
+			else
+				print(report)
+			end
+			local show = DevPanel.showResults
+			if DevConfig.ShowDevPanel and show then
+				show("Client", results)
+			end
+		end)
+	end
+end

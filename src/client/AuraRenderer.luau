@@ -609,4 +609,22 @@ function AuraRenderer.start()
 	RunService.RenderStepped:Connect(step)
 end
 
+-- Exposed for the Studio visual checks and preview panel (src/client/Dev).
+AuraRenderer._test = {
+	STYLES = STYLES,
+	MAX_HIGHLIGHTS = MAX_HIGHLIGHTS,
+	getAura = function(character: Model): Aura?
+		return auras[character]
+	end,
+	refresh = function(character: Model)
+		refreshCharacter(character)
+	end,
+	highlightCount = function(): number
+		return highlightCount
+	end,
+	godEffects = function(): (ColorCorrectionEffect, BloomEffect)
+		return godGrade, godBloom
+	end,
+}
+
 return AuraRenderer

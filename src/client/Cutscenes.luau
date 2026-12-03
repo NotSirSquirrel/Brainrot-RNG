@@ -32,6 +32,8 @@ local SoundService = game:GetService("SoundService")
 local Shared = ReplicatedStorage:WaitForChild("Shared")
 local BrainrotData = require(Shared:WaitForChild("BrainrotData"))
 local RNG = require(Shared:WaitForChild("RNG"))
+local Presentation = require(Shared:WaitForChild("Presentation"))
+local ColorUtil = require(Shared:WaitForChild("ColorUtil"))
 local UIKit = require(script.Parent.UIKit)
 
 type Brainrot = BrainrotData.Brainrot
@@ -118,8 +120,10 @@ local function tierInfo(item: Brainrot): BrainrotData.TierInfo
 	return BrainrotData.TierByName[item.Tier]
 end
 
+-- Name colours are lifted just enough to stay readable on the dark card
+-- (near-black stars like "Negative Aura" would otherwise vanish).
 local function nameGradientFor(item: Brainrot): ColorSequence
-	local c = item.StarColor
+	local c = ColorUtil.readableOn(item.StarColor, ColorUtil.CARD_BACKGROUND)
 	return ColorSequence.new({
 		ColorSequenceKeypoint.new(0, UIKit.lighten(c, 0.55)),
 		ColorSequenceKeypoint.new(0.5, c),
@@ -711,24 +715,15 @@ end
 -- Star sequences
 ---------------------------------------------------------------------------
 
-type StarOptions = {
-	Points: number,
-	Size: number,
-	SpinTime: number,
-	Shake: boolean,
-	Particles: boolean,
-	Glitch: boolean,
-	Shards: number,
-	RevealHold: number,
-}
+type StarOptions = Presentation.StarOptions
 
 local function playStar(item: Brainrot, opts: StarOptions)
 	local color = item.StarColor
 	local connections: { RBXScriptConnection } = {}
 
-	tween(blackout, 0.35, { BackgroundTransparency = 0 }, Enum.EasingStyle.Quad)
+	tween(blackout, Presentation.FADE_IN, { BackgroundTransparency = 0 }, Enum.EasingStyle.Quad)
 	tween(cardGroup, 0.25, { GroupTransparency = 1 })
-	task.wait(0.35)
+	task.wait(Presentation.FADE_IN)
 
 	-- Glitch tier: chromatic-aberration copies behind the main star.
 	local ghosts: { Star } = {}
@@ -841,9 +836,9 @@ local function playStar(item: Brainrot, opts: StarOptions)
 	task.wait(opts.SpinTime)
 
 	-- Inhale: the star shrinks and brightens for a beat before the drop.
-	tween(star.Scale, 0.18, { Scale = 0.72 }, Enum.EasingStyle.Quad, Enum.EasingDirection.In)
-	tween(star.Core, 0.18, { Size = UDim2.fromScale(0.3, 0.3) })
-	task.wait(0.18)
+	tween(star.Scale, Presentation.INHALE, { Scale = 0.72 }, Enum.EasingStyle.Quad, Enum.EasingDirection.In)
+	tween(star.Core, Presentation.INHALE, { Size = UDim2.fromScale(0.3, 0.3) })
+	task.wait(Presentation.INHALE)
 
 	-- Bass drop + shatter
 	for _, connection in connections do
@@ -882,9 +877,9 @@ local function playStar(item: Brainrot, opts: StarOptions)
 	playSound(SOUNDS.RareReveal, 0.8)
 	task.wait(opts.RevealHold)
 
-	hideReveal(0.4)
-	tween(blackout, 0.45, { BackgroundTransparency = 1 }, Enum.EasingStyle.Quad)
-	task.wait(0.4)
+	hideReveal(Presentation.FADE_OUT)
+	tween(blackout, Presentation.FADE_OUT, { BackgroundTransparency = 1 }, Enum.EasingStyle.Quad)
+	task.wait(Presentation.FADE_OUT)
 end
 
 ---------------------------------------------------------------------------
@@ -964,7 +959,7 @@ function Cutscenes.play(result: any, forceQuick: boolean?)
 			finalizeCard(item, result, 1.0)
 			return
 		end
-		spin(item, 2.4, false)
+		spin(item, Presentation.SPIN_TIME, false)
 		playSound(SOUNDS.Reveal, 0.6)
 		finalizeCard(item, result, 1.4)
 		return
@@ -972,54 +967,48 @@ function Cutscenes.play(result: any, forceQuick: boolean?)
 
 	-- Star tiers: optional spin teaser, then the cutscene.
 	if not quick then
-		spin(item, 2.4, true)
+		spin(item, Presentation.SPIN_TIME, true)
 	end
 	hud:setVisible(false)
 
-	if kind == "Star4" then
-		playStar(item, {
-			Points = 4,
-			Size = 360,
-			SpinTime = 1.9,
-			Shake = false,
-			Particles = false,
-			Glitch = false,
-			Shards = 36,
-			RevealHold = 1.2,
-		})
-	elseif kind == "Star8" then
-		playStar(item, {
-			Points = 8,
-			Size = 440,
-			SpinTime = 3.4,
-			Shake = true,
-			Particles = true,
-			Glitch = false,
-			Shards = 70,
-			RevealHold = 1.8,
-		})
-	else -- Global
+	local options = Presentation.Stars[kind]
+	if kind == "Global" then
 		local music = playSound(SOUNDS.GlobalTheme, 0.8)
-		local restore = cinematicCamera(item, 4.2)
+		local restore = cinematicCamera(item, options.CameraTime)
 		restore()
-		playStar(item, {
-			Points = 8,
-			Size = 520,
-			SpinTime = 4.0,
-			Shake = true,
-			Particles = true,
-			Glitch = true,
-			Shards = 130,
-			RevealHold = 2.6,
-		})
+		playStar(item, options)
 		if music then
 			tween(music, 1.5, { Volume = 0 })
 			Debris:AddItem(music, 1.6)
 		end
+	else
+		playStar(item, options)
 	end
 
 	hud:setVisible(true)
 	finalizeCard(item, result, 2.0)
 end
+
+-- Exposed for the Studio visual checks (src/client/Dev).
+Cutscenes._test = {
+	SOUNDS = SOUNDS,
+	buildStar = buildStar,
+	getCardName = function()
+		return cardName
+	end,
+	getBlackout = function()
+		return blackout
+	end,
+	isRevealVisible = function(): boolean
+		return reveal.Visible
+	end,
+	nameGradientFor = nameGradientFor,
+	getResultCard = function()
+		return cardGroup
+	end,
+	getRevealName = function()
+		return revealName
+	end,
+}
 
 return Cutscenes

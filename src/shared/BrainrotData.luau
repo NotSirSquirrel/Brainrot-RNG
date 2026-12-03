@@ -410,6 +410,11 @@ function BrainrotData.short(n: number): string
 		return BrainrotData.commas(v)
 	end
 	local text = if v >= 100 then string.format("%.0f", v) elseif v >= 10 then string.format("%.1f", v) else string.format("%.2f", v)
+	if text == "1000" and i < #SUFFIXES then
+		-- 999,999,999,999 rounds up: show "1T", not "1000B".
+		text = "1"
+		i += 1
+	end
 	if string.find(text, ".", 1, true) then
 		-- trim trailing zeros only after a decimal point: "4.20" -> "4.2", "3.00" -> "3"
 		text = (string.gsub(text, "0+$", ""))

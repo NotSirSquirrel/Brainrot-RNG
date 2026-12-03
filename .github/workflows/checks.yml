@@ -1,0 +1,33 @@
+name: Checks
+
+on:
+  push:
+  pull_request:
+
+jobs:
+  checks:
+    name: Logic tests, lint, type check
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install toolchain (rojo, lune, selene, luau-lsp)
+        uses: ok-nick/setup-aftman@v0.4.2
+        with:
+          token: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Logic tests (roster, RNG, timings, colours)
+        run: lune run scripts/run-tests.luau
+
+      - name: Lint (selene)
+        run: selene src tests
+
+      - name: Type check (luau-lsp, strict)
+        run: |
+          rojo sourcemap default.project.json --output sourcemap.json
+          curl -sSfL -o globalTypes.d.luau \
+            https://raw.githubusercontent.com/JohnnyMorganz/luau-lsp/1.32.1/scripts/globalTypes.d.luau
+          luau-lsp analyze \
+            --definitions=globalTypes.d.luau \
+            --sourcemap=sourcemap.json \
+            src tests

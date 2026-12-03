@@ -35,6 +35,7 @@ local RunService = game:GetService("RunService")
 local Shared = ReplicatedStorage:WaitForChild("Shared")
 local BrainrotData = require(Shared:WaitForChild("BrainrotData"))
 local RNG = require(Shared:WaitForChild("RNG"))
+local Presentation = require(Shared:WaitForChild("Presentation"))
 local BiomeService = require(script.Parent.BiomeService)
 local RateLimit = require(script.Parent.Parent.Util.RateLimit)
 
@@ -82,15 +83,8 @@ export type RollResult = {
 -- Tuning
 ---------------------------------------------------------------------------
 
-local ROLL_COOLDOWN = 0.9
-local QUICK_ROLL_COOLDOWN = 0.45
-local SPIN_TIME = 2.4 -- Sol's-style name-cycling spin (skipped by Quick Roll)
-local CUTSCENE_TIME: { [BrainrotData.CutsceneKind]: number } = {
-	None = 0,
-	Star4 = 4.6,
-	Star8 = 7.4,
-	Global = 14.0,
-}
+-- Roll pacing and cutscene timings live in Shared/Presentation.luau so the
+-- server's reserved time and the client's cutscene can't drift apart.
 local AUTO_ROLL_TICK = 0.1
 
 local BASE_STORAGE = 30
@@ -143,6 +137,16 @@ local RollService = {}
 
 local profiles: { [Player]: Profile } = {}
 local rng = Random.new()
+
+-- Studio-only test hooks (see RollService._test). Never set in live servers.
+local muted: { [Player]: boolean } = {}
+local forcedNext: { [Player]: string } = {}
+
+local function send(remote: RemoteEvent, player: Player, payload: any)
+	if not muted[player] then
+		remote:FireClient(player, payload)
+	end
+end
 
 local function newProfile(): Profile
 	return {
@@ -235,7 +239,7 @@ local function sync(player: Player)
 			})
 		end
 	end
-	StateSync:FireClient(player, {
+	send(StateSync, player, {
 		Luck = RollService.getDisplayLuck(player),
 		RollCount = profile.RollCount,
 		RollsUntilBonus = RNG.BONUS_ROLL_EVERY - (profile.RollCount % RNG.BONUS_ROLL_EVERY),
@@ -339,7 +343,7 @@ end
 -- Rolling
 ---------------------------------------------------------------------------
 
-local function doRoll(player: Player, profile: Profile)
+local function doRoll(player: Player, profile: Profile): RollResult
 	local now = os.clock()
 	profile.RollCount += 1
 	local bonus = RNG.isBonusRoll(profile.RollCount)
@@ -351,6 +355,11 @@ local function doRoll(player: Player, profile: Profile)
 	local item = RNG.roll(luck, biome, function()
 		return rng:NextNumber()
 	end)
+	local forcedId = forcedNext[player]
+	if forcedId then
+		forcedNext[player] = nil
+		item = BrainrotData.ById[forcedId] or item
+	end
 
 	-- Storage, Auto-Skip, Auto-Equip
 	local settings = profile.Settings
@@ -378,8 +387,8 @@ local function doRoll(player: Player, profile: Profile)
 
 	-- Pacing: the next roll waits for this roll's presentation to finish.
 	local quick = settings.QuickRoll
-	local presentation = (if quick then 0 else SPIN_TIME) + CUTSCENE_TIME[item.Cutscene]
-	local duration = math.max(presentation, if quick then QUICK_ROLL_COOLDOWN else ROLL_COOLDOWN)
+	local presentation = Presentation.announceDelay(item.Cutscene, quick)
+	local duration = Presentation.reservedTime(item.Cutscene, quick)
 	profile.BusyUntil = now + duration
 
 	local leaderstats = player:FindFirstChild("leaderstats")
@@ -399,11 +408,11 @@ local function doRoll(player: Player, profile: Profile)
 		Quick = quick,
 		Duration = duration,
 	}
-	RollResultRemote:FireClient(player, result)
+	send(RollResultRemote, player, result)
 	sync(player)
 
 	-- Announce once the roller's own reveal has played, so nobody spoils it.
-	if item.Rarity >= SERVER_ANNOUNCE_MIN then
+	if item.Rarity >= SERVER_ANNOUNCE_MIN and not muted[player] then
 		task.delay(presentation, function()
 			if not player.Parent then
 				return
@@ -415,13 +424,14 @@ local function doRoll(player: Player, profile: Profile)
 			end
 		end)
 	end
+	return result
 end
 
 ---------------------------------------------------------------------------
 -- Remote handlers (type -> range -> permission -> plausibility)
 ---------------------------------------------------------------------------
 
-RequestRoll.OnServerEvent:Connect(function(player)
+local function handleRequestRoll(player: Player)
 	if not RateLimit.allow(player, "RequestRoll", 4, 6) then
 		return
 	end
@@ -433,9 +443,9 @@ RequestRoll.OnServerEvent:Connect(function(player)
 		return
 	end
 	doRoll(player, profile)
-end)
+end
 
-SetSetting.OnServerEvent:Connect(function(player, name: unknown, value: unknown)
+local function handleSetSetting(player: Player, name: unknown, value: unknown)
 	if not RateLimit.allow(player, "SetSetting", 5, 10) then
 		return
 	end
@@ -467,9 +477,9 @@ SetSetting.OnServerEvent:Connect(function(player, name: unknown, value: unknown)
 		return
 	end
 	sync(player)
-end)
+end
 
-EquipBrainrot.OnServerEvent:Connect(function(player, id: unknown)
+local function handleEquip(player: Player, id: unknown)
 	if not RateLimit.allow(player, "EquipBrainrot", 4, 6) then
 		return
 	end
@@ -485,9 +495,9 @@ EquipBrainrot.OnServerEvent:Connect(function(player, id: unknown)
 		return
 	end
 	sync(player)
-end)
+end
 
-UpgradeStorage.OnServerEvent:Connect(function(player)
+local function handleUpgradeStorage(player: Player)
 	if not RateLimit.allow(player, "UpgradeStorage", 2, 3) then
 		return
 	end
@@ -502,7 +512,12 @@ UpgradeStorage.OnServerEvent:Connect(function(player)
 	profile.Cash -= cost
 	profile.StorageLevel += 1
 	sync(player)
-end)
+end
+
+RequestRoll.OnServerEvent:Connect(handleRequestRoll)
+SetSetting.OnServerEvent:Connect(handleSetSetting)
+EquipBrainrot.OnServerEvent:Connect(handleEquip)
+UpgradeStorage.OnServerEvent:Connect(handleUpgradeStorage)
 
 ---------------------------------------------------------------------------
 -- Player lifecycle
@@ -600,6 +615,70 @@ function RollService.consumeBrainrot(player: Player, id: string, count: number):
 	return true
 end
 
+function RollService.storageSlots(player: Player): number
+	local profile = profiles[player]
+	return if profile then storageSlots(profile) else 0
+end
+
+function RollService.storageUpgradeCost(level: number): number
+	return storageUpgradeCost(level)
+end
+
+---------------------------------------------------------------------------
+-- Studio-only test hooks, used by tests/studio/RollService.spec.luau.
+-- Every hook refuses to run outside Studio.
+---------------------------------------------------------------------------
+
+local function studioOnly()
+	assert(RunService:IsStudio(), "RollService test hooks are Studio-only")
+end
+
+RollService._test = {
+	handleRequestRoll = function(player: Player)
+		studioOnly()
+		handleRequestRoll(player)
+	end,
+	handleSetSetting = function(player: Player, name: unknown, value: unknown)
+		studioOnly()
+		handleSetSetting(player, name, value)
+	end,
+	handleEquip = function(player: Player, id: unknown)
+		studioOnly()
+		handleEquip(player, id)
+	end,
+	handleUpgradeStorage = function(player: Player)
+		studioOnly()
+		handleUpgradeStorage(player)
+	end,
+	doRoll = function(player: Player): RollResult?
+		studioOnly()
+		local profile = profiles[player]
+		return if profile then doRoll(player, profile) else nil
+	end,
+	-- Swap in a profile (returns the previous one so tests can restore it).
+	swapProfile = function(player: Player, profile: Profile?): Profile?
+		studioOnly()
+		local previous = profiles[player]
+		profiles[player] = profile or newProfile()
+		applyEquippedAttribute(player)
+		return previous
+	end,
+	-- Stop RollResult / StateSync / announcements reaching the client.
+	mute = function(player: Player, value: boolean)
+		studioOnly()
+		muted[player] = if value then true else nil
+	end,
+	-- Make the next roll return this Brainrot (luck and pacing still apply).
+	forceNext = function(player: Player, id: string)
+		studioOnly()
+		forcedNext[player] = id
+	end,
+	resync = function(player: Player)
+		studioOnly()
+		sync(player)
+	end,
+}
+
 ---------------------------------------------------------------------------
 -- Start
 ---------------------------------------------------------------------------
@@ -611,6 +690,8 @@ function RollService.start()
 	end
 	Players.PlayerRemoving:Connect(function(player)
 		profiles[player] = nil
+		muted[player] = nil
+		forcedNext[player] = nil
 	end)
 
 	BiomeService.Changed:Connect(function()

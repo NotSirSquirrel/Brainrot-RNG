@@ -30,6 +30,11 @@ function RateLimit.allow(player: Player, key: string, ratePerSec: number, burst:
 	return true
 end
 
+-- Clears a player's buckets (Studio checks use this between cases).
+function RateLimit.reset(player: Player)
+	buckets[player] = nil
+end
+
 Players.PlayerRemoving:Connect(function(player)
 	buckets[player] = nil
 end)

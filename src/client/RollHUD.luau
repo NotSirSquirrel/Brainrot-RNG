@@ -73,8 +73,15 @@ function RollHUD.new(remotes: Folder)
 		BackgroundTransparency = 1,
 		Parent = gui,
 	})
-	make("UISizeConstraint", { MaxSize = Vector2.new(620, 170), Parent = root })
 	self.Root = root
+
+	-- Shrink the whole bar on narrow screens (phones) so nothing runs off-edge.
+	local responsive = make("UIScale", { Name = "Responsive", Parent = root })
+	local function rescale()
+		responsive.Scale = RollHUD.scaleFor(workspace.CurrentCamera.ViewportSize)
+	end
+	workspace.CurrentCamera:GetPropertyChangedSignal("ViewportSize"):Connect(rescale)
+	rescale()
 
 	self:_buildRollButton(root)
 	self.AutoToggle = self:_buildToggle(root, "AUTO ROLL", "AutoRoll", UDim2.new(0.5, -132, 1, -12), Vector2.new(1, 1))
@@ -83,6 +90,15 @@ function RollHUD.new(remotes: Folder)
 	self:_buildBiomePill(gui)
 
 	return self
+end
+
+-- Bar design size, and the scale it needs to fit a given screen with margins.
+RollHUD.DESIGN_SIZE = Vector2.new(620, 170)
+
+function RollHUD.scaleFor(viewport: Vector2): number
+	local byWidth = (viewport.X - 24) / RollHUD.DESIGN_SIZE.X
+	local byHeight = (viewport.Y * 0.4) / RollHUD.DESIGN_SIZE.Y
+	return math.clamp(math.min(byWidth, byHeight), 0.4, 1)
 end
 
 ---------------------------------------------------------------------------

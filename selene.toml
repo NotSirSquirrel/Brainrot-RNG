@@ -1,0 +1,6 @@
+std = "roblox"
+
+[lints]
+# Re-using short names like `t`, `item` and `color` in nested scopes is intentional.
+shadowing = "allow"
+mixed_table = "allow"
