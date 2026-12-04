@@ -69,3 +69,38 @@ jobs:
           name: BrainrotRNG-place
           path: BrainrotRNG.rbxlx
           if-no-files-found: ignore
+
+  publish:
+    name: Publish to Roblox
+    # Only after every check passes, and only for the game branch.
+    needs: checks
+    if: github.event_name == 'push' && github.ref_name == 'claude/friendly-brahmagupta-6j92jb'
+    runs-on: ubuntu-latest
+    env:
+      ROBLOX_API_KEY: ${{ secrets.ROBLOX_API_KEY }}
+      ROBLOX_UNIVERSE_ID: ${{ secrets.ROBLOX_UNIVERSE_ID }}
+      ROBLOX_PLACE_ID: ${{ secrets.ROBLOX_PLACE_ID }}
+    steps:
+      - name: Download the checked place file
+        uses: actions/download-artifact@v4
+        with:
+          name: BrainrotRNG-place
+
+      - name: Publish with Open Cloud
+        run: |
+          set -euo pipefail
+          if [ -z "$ROBLOX_API_KEY" ] || [ -z "$ROBLOX_UNIVERSE_ID" ] || [ -z "$ROBLOX_PLACE_ID" ]; then
+            echo "Publishing is not set up yet (see README: Auto-publish). Skipping."
+            exit 0
+          fi
+          status=$(curl -sS -o response.json -w '%{http_code}' -X POST \
+            "https://apis.roblox.com/universes/v1/$ROBLOX_UNIVERSE_ID/places/$ROBLOX_PLACE_ID/versions?versionType=Published" \
+            -H "x-api-key: $ROBLOX_API_KEY" \
+            -H "Content-Type: application/xml" \
+            --data-binary @BrainrotRNG.rbxlx)
+          cat response.json; echo
+          if [ "$status" != "200" ]; then
+            echo "::error::Roblox refused the publish (HTTP $status). Check the API key's permissions, its IP setting (0.0.0.0/0) and the two ids."
+            exit 1
+          fi
+          echo "Published to Roblox."

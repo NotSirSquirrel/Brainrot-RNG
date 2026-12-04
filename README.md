@@ -52,6 +52,26 @@ Next time, you only need `rojo serve` (run from the `Brainrot-RNG` folder) and *
 If you see `rojo: command not found`, you're either outside the `Brainrot-RNG` folder or on a branch
 without `aftman.toml`. Run `git checkout claude/friendly-brahmagupta-6j92jb`, then `rokit install`.
 
+### Auto-publish to Roblox
+Every push to the game branch that passes all checks is published straight to the live game.
+One-time setup:
+
+1. **Get the two ids.** On create.roblox.com → Creations, hover over the game and click **⋯**.
+   Click **Copy Universe ID** and save it somewhere. Then click **Copy Start Place ID** and save that too.
+2. **Make an API key.** Go to create.roblox.com → Open Cloud → API Keys and click **Create API Key**.
+   - Name it `GitHub publish`.
+   - Under Access Permissions, add **universe-places**, pick this game and tick **Write**.
+   - Under Security, set Accepted IP Addresses to `0.0.0.0/0`. GitHub's servers change IP.
+   - Click **Save & Generate Key**, then copy the key. Roblox shows it only once.
+3. **Give them to GitHub.** On the repo, go to Settings → Secrets and variables → Actions and click
+   **New repository secret** three times:
+   - `ROBLOX_API_KEY`: the key
+   - `ROBLOX_UNIVERSE_ID`: the Universe ID
+   - `ROBLOX_PLACE_ID`: the Start Place ID
+
+Until all three are set, the publish step does nothing. **Note:** each publish replaces the whole place,
+so anything built by hand in Studio gets overwritten. Add map pieces to the project instead.
+
 ## Game passes
 
 | Pass | Robux | Perk |
