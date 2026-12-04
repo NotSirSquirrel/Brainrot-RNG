@@ -12,14 +12,41 @@ Brainrot–style plots. 197 Brainrots from 1 in 2 to 1 in 999,999,999,999.
 
 ## Running
 
-This is a [Rojo](https://rojo.space) project:
+### Quickest: open the built place file
+Every push builds `BrainrotRNG.rbxlx` on GitHub Actions. Open the latest
+**Checks** run and download the **BrainrotRNG-place** artifact under
+Artifacts. Unzip it and double-click the file to open it in Studio.
+This is a one-off snapshot: later code changes don't reach that copy.
 
-```bash
-rojo serve
-```
+### Live sync with Rojo (macOS)
+This keeps Studio in sync with the code, so every saved change appears in Studio straight away.
 
-Then connect from the Rojo plugin in Roblox Studio and press Play.
-Global announcements use MessagingService, which only works in a published place.
+1. Install Rokit, the toolchain manager, from Terminal:
+   ```bash
+   curl -sSf https://raw.githubusercontent.com/rojo-rbx/rokit/main/scripts/install.sh | bash
+   ```
+   Close Terminal and open it again afterwards.
+2. Get the code and install the tools:
+   ```bash
+   git clone https://github.com/NotSirSquirrel/Brainrot-RNG.git
+   cd Brainrot-RNG
+   rokit install
+   ```
+3. Install the Rojo plugin into Studio (do this with Studio closed):
+   ```bash
+   rojo plugin install
+   ```
+4. Start the sync server, and leave this Terminal window open:
+   ```bash
+   rojo serve
+   ```
+5. In Studio, open a new **Baseplate**. Go to the **Plugins** tab, click **Rojo**, then **Connect**.
+   The scripts appear in ReplicatedStorage, ServerScriptService, ServerStorage and
+   StarterPlayerScripts. Press **Play**.
+6. **File > Publish to Roblox** saves the place to your account. Do this before testing
+   announcements (MessagingService) or buying game passes, which only work in a published place.
+
+Next time, you only need `rojo serve` and **Connect**.
 
 ## Game passes
 
@@ -48,7 +75,7 @@ Ownership is checked on the server only. The server checks it on join, and again
 | Where | What | How to run |
 | --- | --- | --- |
 | GitHub Actions (every push) | Logic tests (roster, roll maths, timings, colours), selene lint, luau-lsp strict type check | Automatic; see the Actions tab |
-| Your machine | Same logic tests | `aftman install`, then `lune run scripts/run-tests.luau` |
+| Your machine | Same logic tests | `rokit install`, then `lune run scripts/run-tests.luau` |
 | Studio, server | Remote handlers vs. hostile input, roll pacing, rate limits, inventory, auto-skip/equip, buffs, potions, every game pass perk and its gating | Automatic on Play; results in Output |
 | Studio, client | HUD layout and phone scaling, store layout and text fit, Quick Roll lock, name fit and contrast, star construction, every aura tier's layers, god-tier post FX, cleanup | Automatic on Play; **Run all checks** in the DEV panel also plays a real cutscene |
 

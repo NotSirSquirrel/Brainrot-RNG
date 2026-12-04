@@ -53,3 +53,15 @@ jobs:
             --definitions=@roblox=globalTypes.d.luau \
             --sourcemap=sourcemap.json \
             src tests
+
+      - name: Build place file
+        if: always()
+        run: rojo build default.project.json --output BrainrotRNG.rbxlx
+
+      - name: Upload place file
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: BrainrotRNG-place
+          path: BrainrotRNG.rbxlx
+          if-no-files-found: ignore
