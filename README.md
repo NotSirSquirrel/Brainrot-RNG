@@ -49,7 +49,9 @@ This keeps Studio in sync with the code, so every saved change appears in Studio
 6. **File > Publish to Roblox** saves the place to your account. Do this before testing
    announcements (MessagingService) or buying game passes, which only work in a published place.
 
-Next time, you only need `rojo serve` (run from the `Brainrot-RNG` folder) and **Connect**.
+Next time, just double-click **Start Brainrot RNG.command** in the `Brainrot-RNG`
+folder (in Finder). It gets the latest code, opens Studio and starts Rojo; then
+click **Plugins > Rojo > Connect**. Drag it to your Dock to keep it handy.
 
 If you see `rojo: command not found`, you're either outside the `Brainrot-RNG` folder or on a branch
 without `aftman.toml`. Run `git checkout claude/friendly-brahmagupta-6j92jb`, then `rokit install`.
