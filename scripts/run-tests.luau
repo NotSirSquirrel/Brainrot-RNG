@@ -95,6 +95,7 @@ local deps = {
 	Gamepasses = fakeRequire(shared.Gamepasses),
 	MapLayout = fakeRequire(shared.MapLayout),
 	FigureStyle = fakeRequire(shared.FigureStyle),
+	BrainrotLooks = fakeRequire(shared.BrainrotLooks),
 }
 
 local results = TestKit.newResults()
