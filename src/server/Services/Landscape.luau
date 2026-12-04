@@ -16,6 +16,7 @@
 	checks allow those to have no collision).
 ]]
 
+local CollectionService = game:GetService("CollectionService")
 local Lighting = game:GetService("Lighting")
 
 local MapLayout = require(game:GetService("ReplicatedStorage"):WaitForChild("Shared"):WaitForChild("MapLayout"))
@@ -119,21 +120,30 @@ function Landscape.buildTerrain()
 	terrain.WaterWaveSize = 0.18
 	terrain.WaterWaveSpeed = 9
 
+	-- Shorter grass blades (the property only exists in newer Studio versions).
+	pcall(function()
+		(terrain :: any).GrassLength = 0.45
+	end)
+	terrain:SetMaterialColor(Enum.Material.Pavement, Color3.fromRGB(150, 142, 150))
+	terrain:SetMaterialColor(Enum.Material.Ground, Color3.fromRGB(120, 96, 70))
+
 	-- Ocean, then the beach rim, then the grass island on top (top at y = 0).
+	-- The island is a square with rounded corners; the beach follows it.
 	local water = MapLayout.WATER_HALF * 2
 	terrain:FillBlock(CFrame.new(0, -14, 0), Vector3.new(water, 20, water), Enum.Material.Water)
 	terrain:FillBlock(CFrame.new(0, -30, 0), Vector3.new(water, 12, water), Enum.Material.Sand)
-	local sand = MapLayout.SAND_HALF * 2
-	terrain:FillBlock(CFrame.new(0, -10, 0), Vector3.new(sand, 16, sand), Enum.Material.Sand)
-	local grass = MapLayout.GRASS_HALF * 2
-	terrain:FillBlock(CFrame.new(0, -8, 0), Vector3.new(grass, 16, grass), Enum.Material.Grass)
-	-- Round off the island's corners with sandy beaches.
-	for _, x in { -1, 1 } do
-		for _, z in { -1, 1 } do
-			local corner = Vector3.new(x, 0, z) * MapLayout.GRASS_HALF
-			terrain:FillBall(corner + Vector3.new(0, -12, 0), 34, Enum.Material.Sand)
+	local function roundedSquare(half: number, radius: number, centerY: number, height: number, material: Enum.Material)
+		local inner = half - radius
+		terrain:FillBlock(CFrame.new(0, centerY, 0), Vector3.new(half * 2, height, inner * 2), material)
+		terrain:FillBlock(CFrame.new(0, centerY, 0), Vector3.new(inner * 2, height, half * 2), material)
+		for _, x in { -1, 1 } do
+			for _, z in { -1, 1 } do
+				terrain:FillCylinder(CFrame.new(x * inner, centerY, z * inner), height, radius, material)
+			end
 		end
 	end
+	roundedSquare(MapLayout.SAND_HALF, MapLayout.CORNER_RADIUS + 20, -10, 16, Enum.Material.Sand)
+	roundedSquare(MapLayout.GRASS_HALF, MapLayout.CORNER_RADIUS, -8, 16, Enum.Material.Grass)
 
 	-- Hills
 	for _, hill in MapLayout.HILLS do
@@ -149,6 +159,23 @@ function Landscape.buildTerrain()
 	local pond = MapLayout.POND
 	terrain:FillCylinder(CFrame.new(pond.Center + Vector3.new(0, -4, 0)), 8, pond.Radius + 3, Enum.Material.Sand)
 	terrain:FillCylinder(CFrame.new(pond.Center + Vector3.new(0, -3, 0)), 5, pond.Radius, Enum.Material.Water)
+
+	-- Paint stone/earth under the plaza, paths and buildings so grass blades
+	-- don't poke up through them: it looks much tidier.
+	terrain:FillCylinder(CFrame.new(0, -2, 0), 4, MapLayout.PLAZA_RADIUS + 2, Enum.Material.Pavement)
+	for _, path in MapLayout.PATHS do
+		local from = Vector3.new(path.From.X, -2, path.From.Z)
+		local to = Vector3.new(path.To.X, -2, path.To.Z)
+		terrain:FillBlock(CFrame.lookAt((from + to) / 2, to), Vector3.new(path.Width + 2, 4, (to - from).Magnitude + 2), Enum.Material.Pavement)
+	end
+	local forge = MapLayout.FORGE
+	terrain:FillCylinder(CFrame.new(forge.Center.X, -2, forge.Center.Z), 4, 14, Enum.Material.Ground)
+	terrain:FillCylinder(CFrame.new(MapLayout.WELL.X, -2, MapLayout.WELL.Z), 4, MapLayout.WELL_RADIUS + 3, Enum.Material.Pavement)
+	terrain:FillCylinder(CFrame.new(MapLayout.CAVE.Center.X, -2, MapLayout.CAVE.Center.Z), 4, 15, Enum.Material.Ground)
+	for _, area in MapLayout.AREAS do
+		local material = if area.Key == "BlossomGarden" then Enum.Material.Grass else Enum.Material.Ground
+		terrain:FillCylinder(CFrame.new(area.Center.X, -2, area.Center.Z), 4, area.Radius * 0.55, material)
+	end
 
 	-- Soft clouds.
 	local clouds = terrain:FindFirstChildOfClass("Clouds") or Instance.new("Clouds")
@@ -256,8 +283,10 @@ function Landscape.dressPlaza(parent: Instance)
 	end
 	-- An arch where each path leaves the plaza.
 	for _, path in MapLayout.PATHS do
-		local facing = (path.To - path.From).Unit
-		arch(f, path.From + Vector3.new(0, MapLayout.PLAZA_TOP, 0) - facing * 1, facing, path.Width)
+		if path.Arch then
+			local facing = (path.To - path.From).Unit
+			arch(f, path.From + Vector3.new(0, MapLayout.PLAZA_TOP, 0) - facing * 1, facing, path.Width)
+		end
 	end
 	-- Benches facing the middle and planters between them.
 	for i = 0, 3 do
@@ -396,6 +425,221 @@ function Landscape.scatter(parent: Instance)
 		end
 	end
 	buildPond(f)
+end
+
+---------------------------------------------------------------------------
+-- Cool areas
+---------------------------------------------------------------------------
+
+-- A wooden sign with the area's name on both sides.
+local function areaSign(parent: Instance, at: Vector3, facing: Vector3, title: string, color: Color3)
+	column(parent, "SignPost", at, 5, 0.5, WOOD, Enum.Material.Wood)
+	local board = part(parent, "SignBoard", Vector3.new(7, 1.8, 0.35), CFrame.lookAt(at + Vector3.new(0, 4.6, 0), at + Vector3.new(0, 4.6, 0) + facing), WOOD, Enum.Material.WoodPlanks)
+	for _, face in { Enum.NormalId.Front, Enum.NormalId.Back } do
+		local gui = Instance.new("SurfaceGui")
+		gui.Face = face
+		gui.PixelsPerStud = 40
+		gui.LightInfluence = 0.2
+		gui.Parent = board
+		local text = Instance.new("TextLabel")
+		text.BackgroundTransparency = 1
+		text.Size = UDim2.fromScale(1, 1)
+		text.Font = Enum.Font.FredokaOne
+		text.TextScaled = true
+		text.Text = title
+		text.TextColor3 = color
+		text.TextStrokeTransparency = 0.3
+		text.Parent = gui
+	end
+end
+
+local function spin(p: BasePart, speed: number)
+	p:SetAttribute("SpinSpeed", speed)
+	CollectionService:AddTag(p, "MapSpin")
+end
+
+local function crystal(parent: Instance, at: Vector3, height: number, tilt: number, turn: number, color: Color3)
+	local width = height * 0.32
+	local cf = CFrame.new(at) * CFrame.Angles(0, turn, tilt)
+	part(parent, "Crystal", Vector3.new(width, height, width), cf * CFrame.new(0, height / 2, 0) * CFrame.Angles(0, math.pi / 4, 0), color, Enum.Material.Neon).CanCollide = true
+	-- Pointed tip: two wedges back to back.
+	for _, side in { 0, math.pi } do
+		local tip = Instance.new("WedgePart")
+		tip.Name = "CrystalTip"
+		tip.Size = Vector3.new(width, width * 0.9, width / 2)
+		tip.CFrame = cf * CFrame.new(0, height + width * 0.45, 0) * CFrame.Angles(0, math.pi / 4 + side, 0) * CFrame.new(0, 0, width / 4)
+		tip.Color = color:Lerp(Color3.new(1, 1, 1), 0.3)
+		tip.Material = Enum.Material.Neon
+		tip.Anchored = true
+		tip.CanCollide = false
+		tip:SetAttribute("Decor", true)
+		tip.Parent = parent
+	end
+end
+
+local function buildCrystalGrove(parent: Instance, area: any)
+	local f = folder("CrystalGrove", parent)
+	local c = area.Center
+	local colors = { Color3.fromRGB(140, 90, 255), Color3.fromRGB(90, 210, 255), Color3.fromRGB(220, 120, 255) }
+	-- Round stone floor and a ring of standing stones.
+	column(f, "GroveFloor", c - Vector3.new(0, 0.9, 0), 1, area.Radius * 1.1, Color3.fromRGB(70, 66, 90), Enum.Material.Slate)
+	for i = 0, 7 do
+		local angle = i / 8 * math.pi * 2
+		local at = c + Vector3.new(math.cos(angle), 0, math.sin(angle)) * (area.Radius - 2)
+		part(f, "StandingStone", Vector3.new(2.6, 7 + (i % 3), 1.6), CFrame.lookAt(at + Vector3.new(0, 3.5, 0), c + Vector3.new(0, 3.5, 0)), Color3.fromRGB(110, 106, 120), Enum.Material.Slate)
+		local rune = deco(part(f, "Rune", Vector3.new(0.8, 0.8, 0.1), CFrame.lookAt(at + Vector3.new(0, 4.5, 0), c + Vector3.new(0, 4.5, 0)) * CFrame.new(0, 0, -0.85), pick(colors, i), Enum.Material.Neon))
+		rune.Name = "Rune"
+	end
+	-- The big cluster in the middle, and smaller ones around.
+	crystal(f, c, 11, 0, 0, colors[1])
+	for k = 0, 4 do
+		local angle = k * 1.26 + 0.3
+		crystal(f, c + Vector3.new(math.cos(angle) * 2.4, 0, math.sin(angle) * 2.4), 5 + (k % 3) * 1.5, 0.35, -angle, pick(colors, k + 1))
+	end
+	for k = 0, 9 do
+		local angle = k * 0.63 + 0.2
+		local r = 6 + (k % 3) * 3
+		crystal(f, c + Vector3.new(math.cos(angle) * r, 0, math.sin(angle) * r), 1.5 + (k % 4) * 0.7, 0.25, angle, pick(colors, k))
+	end
+	local core = deco(part(f, "GroveGlow", Vector3.one, CFrame.new(c + Vector3.new(0, 6, 0)), colors[1], Enum.Material.Neon))
+	core.Transparency = 1
+	light(core, Color3.fromRGB(170, 120, 255), 40, 2.5)
+	local motes = Instance.new("ParticleEmitter")
+	motes.Texture = "rbxasset://textures/particles/sparkles_main.dds"
+	motes.Color = ColorSequence.new(Color3.fromRGB(190, 150, 255), Color3.fromRGB(120, 220, 255))
+	motes.LightEmission = 1
+	motes.Size = NumberSequence.new(0.6, 0)
+	motes.Lifetime = NumberRange.new(2, 4)
+	motes.Rate = 14
+	motes.Speed = NumberRange.new(1, 3)
+	motes.SpreadAngle = Vector2.new(180, 180)
+	motes.Parent = core
+	local towardPlaza = (Vector3.zero - c).Unit
+	areaSign(f, c + towardPlaza * (area.Radius + 3), towardPlaza, "Crystal Grove", Color3.fromRGB(200, 160, 255))
+end
+
+local function buildLighthouse(parent: Instance, area: any)
+	local f = folder("Lighthouse", parent)
+	local c = area.Center
+	local white = Color3.fromRGB(245, 245, 240)
+	local red = Color3.fromRGB(210, 50, 50)
+	-- Rocky base and striped tower.
+	column(f, "LighthouseBase", c, 3, 14, Color3.fromRGB(120, 116, 112), Enum.Material.Slate)
+	local stripes = 6
+	for i = 0, stripes - 1 do
+		local diameter = 9 - i * 0.6
+		column(f, "Tower", c + Vector3.new(0, 3 + i * 4.5, 0), 4.5, diameter, if i % 2 == 0 then white else red, Enum.Material.SmoothPlastic)
+	end
+	local top = 3 + stripes * 4.5
+	column(f, "Gallery", c + Vector3.new(0, top, 0), 0.6, 9, Color3.fromRGB(50, 48, 56), Enum.Material.Metal)
+	for i = 0, 11 do
+		local angle = i / 12 * math.pi * 2
+		column(f, "Railing", c + Vector3.new(math.cos(angle) * 4.2, top + 0.6, math.sin(angle) * 4.2), 1.6, 0.2, Color3.fromRGB(50, 48, 56), Enum.Material.Metal)
+	end
+	local glass = column(f, "LanternRoom", c + Vector3.new(0, top + 0.6, 0), 4, 5, Color3.fromRGB(200, 230, 255), Enum.Material.Glass)
+	glass.Transparency = 0.5
+	local lamp = deco(part(f, "Lamp", Vector3.one * 2.2, CFrame.new(c + Vector3.new(0, top + 2.6, 0)), Color3.fromRGB(255, 240, 170), Enum.Material.Neon, Enum.PartType.Ball))
+	light(lamp, Color3.fromRGB(255, 230, 160), 40, 2)
+	column(f, "Roof", c + Vector3.new(0, top + 4.6, 0), 1, 6, red, Enum.Material.Metal)
+	column(f, "RoofTop", c + Vector3.new(0, top + 5.6, 0), 1, 3, red, Enum.Material.Metal)
+	-- The sweeping beam: a long glowing bar through the lamp that turns.
+	local beam = deco(part(f, "LightBeam", Vector3.new(60, 1.2, 1.2), CFrame.new(c + Vector3.new(0, top + 2.6, 0)), Color3.fromRGB(255, 245, 200), Enum.Material.Neon))
+	beam.Transparency = 0.75
+	spin(beam, 0.8)
+	-- A door and a pier out to sea (west).
+	part(f, "Door", Vector3.new(2.6, 4, 0.4), CFrame.lookAt(c + Vector3.new(0, 5, 0) + Vector3.new(4.6, 0, 0), c + Vector3.new(20, 5, 0)), WOOD, Enum.Material.WoodPlanks)
+	local pierStart = Vector3.new(-MapLayout.GRASS_HALF + 4, 0, c.Z)
+	local pierEnd = Vector3.new(-MapLayout.SAND_HALF - 18, 0, c.Z)
+	local length = (pierStart - pierEnd).Magnitude
+	part(f, "Pier", Vector3.new(length, 0.6, 5), CFrame.new((pierStart + pierEnd) / 2 + Vector3.new(0, 0.3, 0)), WOOD, Enum.Material.WoodPlanks)
+	for k = 0, math.floor(length / 6) do
+		for _, side in { -1, 1 } do
+			column(f, "PierPost", pierStart + Vector3.new(-k * 6, -6, side * 2.2), 7.4, 0.6, Color3.fromRGB(90, 62, 40), Enum.Material.Wood)
+		end
+	end
+	-- A little rowboat tied up at the end.
+	local boatAt = pierEnd + Vector3.new(4, -3.4, 5)
+	part(f, "Boat", Vector3.new(6, 1.2, 2.6), CFrame.new(boatAt), Color3.fromRGB(160, 90, 50), Enum.Material.WoodPlanks)
+	part(f, "BoatSeat", Vector3.new(0.5, 0.3, 2.4), CFrame.new(boatAt + Vector3.new(0, 0.6, 0)), Color3.fromRGB(120, 80, 50), Enum.Material.Wood)
+	local towardPlaza = (Vector3.zero - c).Unit
+	areaSign(f, c + towardPlaza * (area.Radius + 3), towardPlaza, "Lighthouse Point", Color3.fromRGB(255, 220, 140))
+end
+
+local function blossomTree(parent: Instance, at: Vector3, seed: number)
+	local pinks = { Color3.fromRGB(255, 183, 213), Color3.fromRGB(255, 160, 200), Color3.fromRGB(255, 205, 225) }
+	column(parent, "Trunk", at, 6, 1.4, Color3.fromRGB(96, 64, 56), Enum.Material.Wood)
+	local top = at + Vector3.new(0, 7, 0)
+	part(parent, "Blossom", Vector3.one * 7, CFrame.new(top), pick(pinks, seed), Enum.Material.SmoothPlastic, Enum.PartType.Ball)
+	for k = 0, 3 do
+		local angle = k * math.pi / 2 + seed
+		part(parent, "Blossom", Vector3.one * 4.6, CFrame.new(top + Vector3.new(math.cos(angle) * 3, (k % 2) * 1.2 - 0.4, math.sin(angle) * 3)), pick(pinks, seed + k + 1), Enum.Material.SmoothPlastic, Enum.PartType.Ball)
+	end
+	local petals = Instance.new("ParticleEmitter")
+	petals.Color = ColorSequence.new(pinks[1])
+	petals.Size = NumberSequence.new(0.25)
+	petals.Lifetime = NumberRange.new(4, 6)
+	petals.Rate = 3
+	petals.Speed = NumberRange.new(0.5, 1.5)
+	petals.Acceleration = Vector3.new(0.6, -1.2, 0.3)
+	petals.Rotation = NumberRange.new(0, 360)
+	petals.RotSpeed = NumberRange.new(-90, 90)
+	petals.SpreadAngle = Vector2.new(180, 180)
+	local emitterPart = deco(part(parent, "PetalSource", Vector3.new(6, 1, 6), CFrame.new(top - Vector3.new(0, 2, 0)), pinks[1]))
+	emitterPart.Transparency = 1
+	petals.Parent = emitterPart
+end
+
+local function buildBlossomGarden(parent: Instance, area: any)
+	local f = folder("BlossomGarden", parent)
+	local c = area.Center
+	-- Gazebo: round floor, eight pillars, layered roof.
+	column(f, "GazeboFloor", c, 1, 14, Color3.fromRGB(235, 228, 215), Enum.Material.Marble)
+	column(f, "GazeboStep", c - Vector3.new(0, 0.4, 0), 0.8, 16, Color3.fromRGB(200, 194, 184), Enum.Material.Marble)
+	for i = 0, 7 do
+		local angle = i / 8 * math.pi * 2 + math.pi / 8
+		column(f, "GazeboPillar", c + Vector3.new(math.cos(angle) * 6, 1, math.sin(angle) * 6), 8, 0.9, Color3.fromRGB(250, 248, 240), Enum.Material.Marble)
+	end
+	local roofColor = Color3.fromRGB(196, 72, 96)
+	for k = 0, 3 do
+		column(f, "GazeboRoof", c + Vector3.new(0, 9 + k * 0.9, 0), 0.9, 16 - k * 4, roofColor, Enum.Material.Slate)
+	end
+	local finial = deco(part(f, "Finial", Vector3.one * 1, CFrame.new(c + Vector3.new(0, 13, 0)), Color3.fromRGB(255, 210, 120), Enum.Material.Neon, Enum.PartType.Ball))
+	light(finial, Color3.fromRGB(255, 200, 160), 24, 1)
+	-- Bench inside, facing the way in.
+	local towardPlaza = (Vector3.zero - c).Unit
+	bench(f, c + Vector3.new(0, 1, 0) - towardPlaza * 3, towardPlaza)
+	-- Blossom trees in a ring, with a gap toward the plaza.
+	for i = 0, 6 do
+		local angle = math.atan2(towardPlaza.Z, towardPlaza.X) + math.rad(40) + i * math.rad(46.6)
+		blossomTree(f, c + Vector3.new(math.cos(angle), 0, math.sin(angle)) * (area.Radius - 3), i)
+	end
+	-- Stepping stones and little lanterns leading in.
+	for k = 0, 4 do
+		local at = c + towardPlaza * (8 + k * 3.2)
+		part(f, "SteppingStone", Vector3.new(0.4, 2.4, 2.4), CFrame.new(at + Vector3.new(0, 0.1, 0)) * CFrame.Angles(0, k, math.pi / 2), Color3.fromRGB(170, 166, 160), Enum.Material.Slate, Enum.PartType.Cylinder)
+		if k % 2 == 0 then
+			for _, side in { -1, 1 } do
+				local lanternAt = at + Vector3.new(-towardPlaza.Z, 0, towardPlaza.X) * side * 2.6
+				column(f, "LanternPost", lanternAt, 2, 0.4, Color3.fromRGB(60, 50, 50), Enum.Material.Wood)
+				local glow = deco(part(f, "Lantern", Vector3.new(0.8, 0.9, 0.8), CFrame.new(lanternAt + Vector3.new(0, 2.4, 0)), Color3.fromRGB(255, 190, 150), Enum.Material.Neon))
+				light(glow, Color3.fromRGB(255, 180, 150), 8, 0.8)
+			end
+		end
+	end
+	-- Fallen petals on the grass.
+	for k = 0, 24 do
+		local angle = k * 2.39
+		local r = 8 + (k % 5) * 2.6
+		deco(part(f, "Petal", Vector3.new(0.6, 0.05, 0.4), CFrame.new(c + Vector3.new(math.cos(angle) * r, 0.05, math.sin(angle) * r)) * CFrame.Angles(0, angle, 0), Color3.fromRGB(255, 190, 215)))
+	end
+	areaSign(f, c + towardPlaza * (area.Radius + 3), towardPlaza, "Blossom Garden", Color3.fromRGB(255, 170, 210))
+end
+
+function Landscape.buildAreas(parent: Instance)
+	local f = folder("Areas", parent)
+	buildCrystalGrove(f, MapLayout.AreaByKey.CrystalGrove)
+	buildLighthouse(f, MapLayout.AreaByKey.Lighthouse)
+	buildBlossomGarden(f, MapLayout.AreaByKey.BlossomGarden)
 end
 
 ---------------------------------------------------------------------------

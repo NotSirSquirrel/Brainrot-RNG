@@ -15,6 +15,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
 
 local Forge = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("Forge"))
+local GauntletModel = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("GauntletModel"))
 local UIKit = require(script.Parent.UIKit)
 
 local make = UIKit.make
@@ -24,8 +25,9 @@ local EMBER = Color3.fromRGB(255, 140, 60)
 local OK_COLOR = Color3.fromHex("5CFF9D")
 local SHORT_COLOR = Color3.fromRGB(255, 110, 110)
 
-local PANEL_SIZE = Vector2.new(560, 452)
-local ROW_HEIGHT = 66
+local PANEL_SIZE = Vector2.new(580, 532)
+local ROW_HEIGHT = 82
+local PICTURE = 70
 
 type Row = {
 	Gauntlet: Forge.Gauntlet,
@@ -50,6 +52,7 @@ local equipped: string? = nil
 local inventory: { [string]: number } = {}
 local equippedBrainrot: string? = nil
 local actionRemote: RemoteEvent? = nil
+local previews: { Model } = {}
 
 ForgeUI.fitScale = 1
 
@@ -120,34 +123,42 @@ local function buildRow(parent: Instance, gauntlet: Forge.Gauntlet)
 	UIKit.gradient(frame, Color3.fromRGB(46, 38, 70), Color3.fromRGB(26, 20, 42), 90)
 	local stroke = UIKit.stroke(frame, gauntlet.Color, 2, 0.15)
 
-	-- Gauntlet icon: a chunky glove shape in its metal colour.
-	local icon = make("Frame", {
-		Name = "Icon",
-		Position = UDim2.fromOffset(10, 9),
-		Size = UDim2.fromOffset(48, 48),
+	-- 3D picture of the gauntlet on a glowing tile (it turns slowly while the window is open).
+	local tile = make("Frame", {
+		Name = "Picture",
+		Position = UDim2.fromOffset(8, 6),
+		Size = UDim2.fromOffset(PICTURE, PICTURE),
 		BackgroundColor3 = WHITE,
 		ZIndex = 4,
 		Parent = frame,
 	})
-	UIKit.corner(icon, UDim.new(0, 10))
-	UIKit.gradient(icon, UIKit.lighten(gauntlet.Color, 0.35), UIKit.darken(gauntlet.Color, 0.3), 90)
-	UIKit.stroke(icon, INK, 2, 0.2)
-	local gem = make("Frame", {
-		AnchorPoint = Vector2.new(0.5, 0.5),
-		Position = UDim2.fromScale(0.5, 0.55),
-		Size = UDim2.fromOffset(14, 14),
-		BackgroundColor3 = UIKit.lighten(gauntlet.Color, 0.6),
-		Rotation = 45,
+	UIKit.corner(tile, UDim.new(0, 12))
+	UIKit.gradient(tile, UIKit.darken(gauntlet.Color, 0.45), Color3.fromRGB(16, 12, 26), 90)
+	UIKit.stroke(tile, gauntlet.Color, 1.5, 0.3)
+	local viewport = make("ViewportFrame", {
+		Name = "Preview",
+		BackgroundTransparency = 1,
+		Size = UDim2.fromScale(1, 1),
+		Ambient = Color3.fromRGB(150, 140, 170),
+		LightColor = WHITE,
+		LightDirection = Vector3.new(-0.5, -0.8, 0.6),
 		ZIndex = 5,
-		Parent = icon,
+		Parent = tile,
 	})
-	UIKit.stroke(gem, INK, 1.5, 0.3)
+	local camera = make("Camera", { FieldOfView = 30, Parent = viewport })
+	viewport.CurrentCamera = camera
+	local model = GauntletModel.build(gauntlet, 1)
+	model.Parent = viewport
+	local _, extents = model:GetBoundingBox()
+	local radius = extents.Magnitude / 2
+	camera.CFrame = CFrame.lookAt(Vector3.new(0, 0.2, -radius / math.tan(math.rad(15)) * 1.05), Vector3.new(0, 0.1, 0))
+	table.insert(previews, model)
 
 	local name = make("TextLabel", {
 		Name = "GauntletName",
 		BackgroundTransparency = 1,
-		Position = UDim2.fromOffset(70, 8),
-		Size = UDim2.new(1, -200, 0, 26),
+		Position = UDim2.fromOffset(PICTURE + 20, 14),
+		Size = UDim2.new(1, -(PICTURE + 150), 0, 26),
 		Font = UIKit.FONT_DISPLAY,
 		Text = gauntlet.Name .. "  +" .. tostring(gauntlet.Luck) .. " luck",
 		TextSize = 22,
@@ -164,8 +175,8 @@ local function buildRow(parent: Instance, gauntlet: Forge.Gauntlet)
 	local cost = make("TextLabel", {
 		Name = "Cost",
 		BackgroundTransparency = 1,
-		Position = UDim2.fromOffset(70, 36),
-		Size = UDim2.new(1, -200, 0, 20),
+		Position = UDim2.fromOffset(PICTURE + 20, 44),
+		Size = UDim2.new(1, -(PICTURE + 150), 0, 20),
 		Font = UIKit.FONT_BODY,
 		RichText = true,
 		Text = "",
@@ -400,11 +411,12 @@ local function animateSmith()
 	if not (arm and arm:IsA("Model")) then
 		return
 	end
-	local shoulder = arm:GetAttribute("Shoulder")
-	if typeof(shoulder) ~= "Vector3" then
+	-- The hut is turned to face the spawn; the server stores the turned shoulder.
+	local shoulder = arm:GetAttribute("ShoulderCFrame")
+	if typeof(shoulder) ~= "CFrame" then
 		return
 	end
-	local pivot = CFrame.new(shoulder)
+	local pivot = shoulder
 	local rest: { [BasePart]: CFrame } = {}
 	for _, p in arm:GetChildren() do
 		if p:IsA("BasePart") then
@@ -479,6 +491,17 @@ function ForgeUI.start(remotes: Folder)
 		end
 	end)
 	task.spawn(animateSmith)
+	-- Turn the gauntlet pictures slowly while the window is open.
+	local spin = 0
+	RunService.RenderStepped:Connect(function(dt: number)
+		if not isOpen then
+			return
+		end
+		spin += dt * 0.9
+		for _, model in previews do
+			model:PivotTo(CFrame.Angles(0, math.sin(spin) * 0.7, 0))
+		end
+	end)
 end
 
 -- Exposed for the Studio visual checks.

@@ -563,6 +563,8 @@ return function(t: any, deps: any)
 				local rMin, rMax = rectOf(row.Frame)
 				t.check(rMin.X >= pMin.X and rMin.Y >= pMin.Y and rMax.X <= pMax.X and rMax.Y <= pMax.Y, key .. " row spills out of the forge panel")
 				t.check(row.Button.TextFits, key .. " button text cut off")
+				local preview = row.Frame:FindFirstChild("Preview", true)
+				t.check(preview ~= nil and preview:FindFirstChildOfClass("Model") ~= nil, key .. " has no 3D picture")
 				for _, label in row.Frame:GetDescendants() do
 					if label:IsA("TextLabel") then
 						t.check(label.TextFits, key .. " text cut off: " .. label.Text)

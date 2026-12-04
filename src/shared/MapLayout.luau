@@ -105,11 +105,11 @@ end
 
 -- Stone paths from the plaza edge to each area: { from, to, width }.
 MapLayout.PATHS = {
-	{ From = Vector3.new(0, 0, -36), To = Vector3.new(0, 0, -60), Width = 8 }, -- easy obby
-	{ From = Vector3.new(36, 0, 0), To = Vector3.new(70, 0, 0), Width = 8 }, -- hard obby
-	{ From = Vector3.new(0, 0, 36), To = Vector3.new(0, 0, 64), Width = 8 }, -- bases
-	{ From = Vector3.new(-36, 0, 0), To = Vector3.new(-96, 0, 0), Width = 6 }, -- west meadow
-}
+	{ From = Vector3.new(0, 0, -36), To = Vector3.new(0, 0, -60), Width = 8, Arch = true }, -- easy obby
+	{ From = Vector3.new(36, 0, 0), To = Vector3.new(70, 0, 0), Width = 8, Arch = true }, -- hard obby
+	{ From = Vector3.new(0, 0, 36), To = Vector3.new(0, 0, 64), Width = 8, Arch = true }, -- bases
+	{ From = Vector3.new(-36, 0, 0), To = Vector3.new(-96, 0, 0), Width = 6, Arch = true }, -- west meadow
+} :: { { From: Vector3, To: Vector3, Width: number, Arch: boolean } }
 
 MapLayout.BASES_SIGN = Vector3.new(0, 0, 70)
 
@@ -291,8 +291,9 @@ MapLayout.Secrets = {
 -- The Forge: a small blacksmith's workshop off the west path
 ---------------------------------------------------------------------------
 
--- Open-fronted hut facing the path (north, -Z). The smith stands behind the
--- anvil; the hearth glows in the back corner.
+-- Open-fronted hut, laid out here facing north (-Z) and then turned as a
+-- whole to face the spawn, with its own short path from the plaza. The smith
+-- stands behind the anvil; the hearth glows in the back corner.
 MapLayout.FORGE = {
 	Center = Vector3.new(-62, 0, 22),
 	Size = Vector3.new(20, 11, 14), -- footprint X, wall height, footprint Z
@@ -300,7 +301,23 @@ MapLayout.FORGE = {
 	Anvil = Vector3.new(-62, 0, 21),
 	Hearth = Vector3.new(-69, 0, 26),
 	Rack = Vector3.new(-55, 0, 27),
+	Facing = Vector3.zero, -- set below: flat direction from the forge to the spawn
 }
+do
+	local forge = MapLayout.FORGE
+	local toSpawn = MapLayout.SPAWN - forge.Center
+	forge.Facing = Vector3.new(toSpawn.X, 0, toSpawn.Z).Unit
+	-- Where the open front is, after turning.
+	MapLayout.FORGE_FRONT = forge.Center + forge.Facing * (forge.Size.Z / 2)
+	-- A path from the plaza edge straight to the forge's front step.
+	local fromPlaza = -forge.Facing * (MapLayout.PLAZA_RADIUS - 2)
+	table.insert(MapLayout.PATHS, {
+		From = Vector3.new(fromPlaza.X, 0, fromPlaza.Z),
+		To = MapLayout.FORGE_FRONT + forge.Facing * 2,
+		Width = 6,
+		Arch = false,
+	})
+end
 
 ---------------------------------------------------------------------------
 -- Landscape: island terrain, hills, pond and scattered decorations
@@ -322,6 +339,23 @@ MapLayout.HILLS = {
 MapLayout.HILL_RISE = 0.4 -- a hill shows this fraction of its radius above ground
 
 MapLayout.POND = { Center = Vector3.new(-40, 0, 110), Radius = 14 }
+
+-- Corners of the island are rounded off with this radius.
+MapLayout.CORNER_RADIUS = 70
+
+-- Places worth walking to.
+MapLayout.AREAS = {
+	-- Glowing crystals in a ring of standing stones.
+	{ Key = "CrystalGrove", Name = "Crystal Grove", Center = Vector3.new(125, 0, -85), Radius = 22 },
+	-- A striped lighthouse with a sweeping beam and a pier into the sea.
+	{ Key = "Lighthouse", Name = "Lighthouse Point", Center = Vector3.new(-205, 0, -50), Radius = 16 },
+	-- Pink blossom trees round a little gazebo.
+	{ Key = "BlossomGarden", Name = "Blossom Garden", Center = Vector3.new(105, 0, 110), Radius = 24 },
+} :: { { Key: string, Name: string, Center: Vector3, Radius: number } }
+MapLayout.AreaByKey = {} :: { [string]: { Key: string, Name: string, Center: Vector3, Radius: number } }
+for _, area in MapLayout.AREAS do
+	MapLayout.AreaByKey[area.Key] = area
+end
 
 -- Places nothing should be scattered on (flat circles round each feature).
 local function zones(): { { Center: Vector3, Radius: number } }
@@ -365,14 +399,32 @@ local function zones(): { { Center: Vector3, Radius: number } }
 	for _, hill in MapLayout.HILLS do
 		add(hill.Center, hill.Radius + 2)
 	end
+	for _, area in MapLayout.AREAS do
+		add(area.Center, area.Radius + 4)
+	end
 	return list
 end
 MapLayout.ZONES = zones()
 
+-- True if a spot is on the grass (rounded corners included), `margin` studs in.
+function MapLayout.onGrass(position: Vector3, margin: number): boolean
+	local half = MapLayout.GRASS_HALF - margin
+	local x, z = math.abs(position.X), math.abs(position.Z)
+	if x > half or z > half then
+		return false
+	end
+	local r = MapLayout.CORNER_RADIUS
+	local inner = MapLayout.GRASS_HALF - r
+	if x > inner and z > inner then
+		return Vector3.new(x - inner, 0, z - inner).Magnitude <= r - margin
+	end
+	return true
+end
+
 -- True if a spot on the ground is free for a decoration.
 function MapLayout.isClear(position: Vector3, margin: number): boolean
 	local flat = Vector3.new(position.X, 0, position.Z)
-	if math.abs(flat.X) > MapLayout.GRASS_HALF - 12 or math.abs(flat.Z) > MapLayout.GRASS_HALF - 12 then
+	if not MapLayout.onGrass(flat, 12) then
 		return false
 	end
 	for _, zone in MapLayout.ZONES do
@@ -395,7 +447,7 @@ local function scatter(): { Decor }
 		return state / 2147483648
 	end
 	local attempts = 0
-	while #list < 260 and attempts < 4000 do
+	while #list < 190 and attempts < 4000 do
 		attempts += 1
 		local x = (nextRandom() * 2 - 1) * (MapLayout.GRASS_HALF - 14)
 		local z = (nextRandom() * 2 - 1) * (MapLayout.GRASS_HALF - 14)

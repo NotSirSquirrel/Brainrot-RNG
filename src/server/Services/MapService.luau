@@ -514,6 +514,7 @@ function MapService.build()
 	buildWell(mapFolder)
 	buildSecretOrbs(mapFolder)
 	Landscape.scatter(mapFolder)
+	Landscape.buildAreas(mapFolder)
 	Landscape.setLighting()
 
 	-- A shiny spawn pad.

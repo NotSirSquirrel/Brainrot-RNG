@@ -393,7 +393,7 @@ function RollHUD._buildInventoryButton(self: any, root: any)
 	local label = make("TextLabel", {
 		BackgroundTransparency = 1,
 		Position = UDim2.fromOffset(0, 2),
-		Size = UDim2.new(1, 0, 0.62, 0),
+		Size = UDim2.fromScale(1, 0.62),
 		Font = UIKit.FONT_DISPLAY,
 		Text = "INVENTORY",
 		TextSize = 18,

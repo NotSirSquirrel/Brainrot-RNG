@@ -24,6 +24,7 @@ local RunService = game:GetService("RunService")
 
 local Shared = ReplicatedStorage:WaitForChild("Shared")
 local Forge = require(Shared:WaitForChild("Forge"))
+local GauntletModel = require(Shared:WaitForChild("GauntletModel"))
 local MapLayout = require(Shared:WaitForChild("MapLayout"))
 local RateLimit = require(script.Parent.Parent:WaitForChild("Util"):WaitForChild("RateLimit"))
 local RollService = require(script.Parent.RollService)
@@ -50,7 +51,7 @@ local LEATHER = Color3.fromRGB(92, 58, 34)
 local states: { [Player]: State } = {}
 local actionRemote: RemoteEvent
 local syncRemote: RemoteEvent
-local forgeFolder: Folder?
+local forgeFolder: Model?
 local muted: { [Player]: boolean } = {}
 
 ---------------------------------------------------------------------------
@@ -203,12 +204,12 @@ local function buildHut(parent: Instance)
 
 	-- Weapon rack with a few gauntlets and tools on the wall.
 	local rack = spec.Rack
-	part(parent, "Rack", Vector3.new(5, 0.4, 1), CFrame.new(rack.X, 5, back - 1.2), TIMBER, Enum.Material.Wood)
+	part(parent, "Rack", Vector3.new(7.4, 0.4, 1), CFrame.new(rack.X - 0.8, 6.4, back - 1.2), TIMBER, Enum.Material.Wood)
 	for index, gauntlet in Forge.GAUNTLETS do
-		local x = rack.X - 3 + index * 1
-		if x <= rack.X + 2.5 then
-			deco(part(parent, "RackGauntlet", Vector3.new(0.7, 1, 0.6), CFrame.new(x, 4.2, back - 1.3), gauntlet.Color, Enum.Material.Metal))
-		end
+		local shown = GauntletModel.build(gauntlet, 0.6)
+		shown.Name = "RackGauntlet"
+		shown:PivotTo(CFrame.new(rack.X - 4.4 + index * 1.3, 5.2, back - 1.6))
+		shown.Parent = parent
 	end
 	part(parent, "Barrel", Vector3.new(2.4, 2.4, 2.4), CFrame.new(rack.X + 1, 2.2, rack.Z - 4) * CFrame.Angles(0, 0, math.pi / 2), TIMBER, Enum.Material.Wood, Enum.PartType.Cylinder)
 	local water = deco(part(parent, "QuenchWater", Vector3.new(0.1, 2, 2), CFrame.new(rack.X + 1, 3.42, rack.Z - 4) * CFrame.Angles(0, 0, math.pi / 2), Color3.fromRGB(60, 120, 200), Enum.Material.Glass, Enum.PartType.Cylinder))
@@ -274,7 +275,8 @@ local function buildSmith(parent: Instance): Model
 		deco(piece("Brow", Vector3.new(0.4, 0.12, 0.1), Vector3.new(side * 0.32, 5.75, -0.77), Color3.fromRGB(110, 64, 32)))
 	end
 	deco(piece("Nose", Vector3.new(0.35, 0.35, 0.3), Vector3.new(0, 5.25, -0.85), Color3.fromRGB(200, 140, 105)))
-	-- Hammer arm: the client swings this (shoulder pivot in the "Shoulder" attribute).
+	-- Hammer arm: the client swings this (shoulder pivot in the "Shoulder" attribute,
+	-- turned with the hut in ForgeService.build).
 	local arm = Instance.new("Model")
 	arm.Name = "HammerArm"
 	arm.Parent = model
@@ -353,43 +355,20 @@ local function wear(character: Model, gauntlet: Gauntlet?)
 		return
 	end
 	local isR6 = hand.Name == "Right Arm"
-	local model = Instance.new("Model")
+	local scale = if isR6 then 1.05 else 0.85
+	local model = GauntletModel.build(gauntlet, scale)
 	model.Name = "WornGauntlet"
-	local handCf = hand.CFrame * CFrame.new(0, if isR6 then -0.6 else 0, 0)
-	local function piece(name: string, size: Vector3, offset: CFrame, color: Color3, material: Enum.Material): Part
-		local p = Instance.new("Part")
-		p.Name = name
-		p.Size = size
-		p.CFrame = handCf * offset
-		p.Color = color
-		p.Material = material
-		p.CanCollide = false
-		p.CanQuery = false
-		p.CanTouch = false
-		p.Massless = true
-		p.CastShadow = false
-		p.Parent = model
-		local weld = Instance.new("WeldConstraint")
-		weld.Part0 = hand
-		weld.Part1 = p
-		weld.Parent = p
-		return p
-	end
-	local w = if isR6 then 1.1 else 1.0
-	piece("Cuff", Vector3.new(w + 0.2, 0.6, w + 0.2), CFrame.new(0, 0.5, 0), gauntlet.Color, Enum.Material.Metal)
-	piece("Plate", Vector3.new(w + 0.1, 0.9, w + 0.1), CFrame.new(0, -0.1, 0), gauntlet.Color:Lerp(Color3.new(0, 0, 0), 0.15), Enum.Material.Metal)
-	local gem = piece("Gem", Vector3.new(0.35, 0.35, 0.2), CFrame.new(0, 0.05, -(w + 0.1) / 2 - 0.08), gauntlet.Color:Lerp(Color3.new(1, 1, 1), 0.5), Enum.Material.Neon)
-	if gauntlet.Order >= 3 then
-		local light = Instance.new("PointLight")
-		light.Color = gauntlet.Color
-		light.Range = 6
-		light.Brightness = 1
-		light.Parent = gem
-	end
-	if gauntlet.Order >= 4 then
-		local sparkles = Instance.new("Sparkles")
-		sparkles.SparkleColor = gauntlet.Color
-		sparkles.Parent = gem
+	-- Gem on the back of the hand (outside of the right hand), fingers down.
+	local offset = CFrame.new(0, if isR6 then -0.1 else 0.45 * scale, 0) * CFrame.Angles(0, -math.pi / 2, 0)
+	model:PivotTo(hand.CFrame * offset)
+	for _, p in model:GetDescendants() do
+		if p:IsA("BasePart") then
+			p.Anchored = false
+			local weld = Instance.new("WeldConstraint")
+			weld.Part0 = hand
+			weld.Part1 = p
+			weld.Parent = p
+		end
 	end
 	model.Parent = character
 end
@@ -501,7 +480,7 @@ function ForgeService.getState(player: Player): State
 	return stateFor(player)
 end
 
-function ForgeService.getFolder(): Folder?
+function ForgeService.getFolder(): Model?
 	return forgeFolder
 end
 
@@ -550,10 +529,23 @@ ForgeService._test = {
 ---------------------------------------------------------------------------
 
 function ForgeService.build(parent: Instance)
-	local f = Instance.new("Folder")
+	local f = Instance.new("Model")
 	f.Name = "Forge"
 	buildHut(f)
 	buildSmith(f)
+	-- Built facing north; turn the whole hut to face the spawn.
+	local center = MapLayout.FORGE.Center
+	f.WorldPivot = CFrame.new(center)
+	local facing = CFrame.lookAt(center, center + MapLayout.FORGE.Facing)
+	f:PivotTo(facing)
+	local turn = facing * CFrame.new(center):Inverse()
+	local arm = f:FindFirstChild("HammerArm", true)
+	if arm then
+		local shoulder = arm:GetAttribute("Shoulder")
+		if typeof(shoulder) == "Vector3" then
+			arm:SetAttribute("ShoulderCFrame", turn * CFrame.new(shoulder))
+		end
+	end
 	f.Parent = parent
 	forgeFolder = f
 end

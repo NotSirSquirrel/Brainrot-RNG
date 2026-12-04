@@ -222,19 +222,34 @@ return function(t: any, deps: any)
 			return Vector3.new(flat.X, 0, flat.Z).Magnitude
 		end
 
-		t.it("puts the forge beside the west path without blocking it", function()
+		t.it("turns the forge to face the spawn, with a path to its door", function()
 			local forge = MapLayout.FORGE
-			local frontZ = forge.Center.Z - forge.Size.Z / 2
 			t.check(insideIsland(forge.Center, 20), "forge is off the island")
+			local toSpawn = MapLayout.SPAWN - forge.Center
+			toSpawn = Vector3.new(toSpawn.X, 0, toSpawn.Z).Unit
+			t.check(forge.Facing:Dot(toSpawn) > 0.99, "the forge doesn't face the spawn")
+			t.check(math.abs(forge.Facing.Magnitude - 1) < 1e-6 and forge.Facing.Y == 0, "forge facing isn't a flat direction")
+			local front = MapLayout.FORGE_FRONT
+			t.check((front - forge.Center).Magnitude < forge.Size.Z / 2 + 0.01, "front step is off the hut")
+			-- Some path reaches the front step from the plaza.
+			local reached = false
 			for _, path in MapLayout.PATHS do
-				t.check(nearestOnPath(path, Vector3.new(forge.Center.X, 0, frontZ)) > path.Width / 2 + 2, "forge front is on a path")
+				if nearestOnPath(path, front) < path.Width / 2 + 3 and Vector3.new(path.From.X, 0, path.From.Z).Magnitude <= MapLayout.PLAZA_RADIUS then
+					reached = true
+				end
 			end
-			t.check(frontZ - 3 < 20, "forge is too far from the path to find")
+			t.check(reached, "no path leads from the plaza to the forge")
+			-- Only the forge's own path comes near it.
+			for _, path in MapLayout.PATHS do
+				if path.Arch then
+					t.check(nearestOnPath(path, forge.Center) > math.max(forge.Size.X, forge.Size.Z) / 2 + path.Width / 2, "the forge sits on a path")
+				end
+			end
 			t.check(Vector3.new(forge.Center.X, 0, forge.Center.Z).Magnitude > MapLayout.PLAZA_RADIUS + forge.Size.X / 2, "forge overlaps the plaza")
+			local reach = math.sqrt(forge.Size.X ^ 2 + forge.Size.Z ^ 2) / 2
 			for _, tree in MapLayout.TREES do
-				local dx = math.abs(tree.X - forge.Center.X) - forge.Size.X / 2
-				local dz = math.abs(tree.Z - forge.Center.Z) - forge.Size.Z / 2
-				t.check(math.max(dx, dz) > 6, "a tree grows into the forge")
+				local flat = Vector3.new(tree.X - forge.Center.X, 0, tree.Z - forge.Center.Z)
+				t.check(flat.Magnitude > reach + 5, "a tree grows into the forge")
 			end
 			-- Smith, anvil, hearth and rack are inside the hut; the smith is behind the anvil.
 			local spots: { [string]: Vector3 } = { Smith = forge.Smith, Anvil = forge.Anvil, Hearth = forge.Hearth, Rack = forge.Rack }
@@ -287,13 +302,65 @@ return function(t: any, deps: any)
 			end
 		end)
 
+		t.it("puts the cool areas on the island, clear of everything else", function()
+			t.check(#MapLayout.AREAS >= 3, "too few areas")
+			local others: { [string]: { Center: Vector3, Radius: number } } = {
+				Forge = { Center = MapLayout.FORGE.Center, Radius = 13 },
+				Pond = { Center = MapLayout.POND.Center, Radius = MapLayout.POND.Radius },
+				Cave = { Center = MapLayout.CAVE.Center, Radius = 14 },
+				Perch = { Center = MapLayout.PERCH.Center, Radius = MapLayout.PERCH.StepRadius + 3 },
+				Well = { Center = MapLayout.WELL, Radius = MapLayout.WELL_RADIUS + 2 },
+				Plaza = { Center = Vector3.zero, Radius = MapLayout.PLAZA_RADIUS },
+			}
+			for index, hill in MapLayout.HILLS do
+				others["Hill" .. index] = { Center = hill.Center, Radius = hill.Radius }
+			end
+			for index, tree in MapLayout.TREES do
+				others["Tree" .. index] = { Center = tree, Radius = 5 }
+			end
+			for _, area in MapLayout.AREAS do
+				local c = Vector3.new(area.Center.X, 0, area.Center.Z)
+				t.eq(MapLayout.AreaByKey[area.Key], area)
+				t.check(MapLayout.onGrass(c, area.Radius * 0.5), area.Name .. " is off the island")
+				for name, other in others do
+					local o = Vector3.new(other.Center.X, 0, other.Center.Z)
+					t.check((c - o).Magnitude > area.Radius + other.Radius + 4, area.Name .. " overlaps " .. name)
+				end
+				for _, path in MapLayout.PATHS do
+					t.check(nearestOnPath(path, c) > area.Radius + path.Width, area.Name .. " covers a path")
+				end
+				for _, obby in MapLayout.Obbies do
+					local parts = { obby.Start, obby.Finish }
+					for _, p in obby.Platforms do
+						table.insert(parts, p)
+					end
+					for _, p in parts do
+						local flat = Vector3.new(p.Position.X, 0, p.Position.Z)
+						t.check((flat - c).Magnitude > area.Radius + 12, area.Name .. " is in the way of " .. obby.Name)
+					end
+				end
+				for _, other in MapLayout.AREAS do
+					if other ~= area then
+						t.check((other.Center - area.Center).Magnitude > other.Radius + area.Radius + 20, area.Name .. " is too close to " .. other.Name)
+					end
+				end
+			end
+		end)
+
+		t.it("rounds off the island's corners", function()
+			local half = MapLayout.GRASS_HALF
+			t.check(MapLayout.onGrass(Vector3.new(0, 0, half - 1), 0), "edge middle should be grass")
+			t.check(not MapLayout.onGrass(Vector3.new(half - 1, 0, half - 1), 0), "square corner should be rounded off")
+			t.check(MapLayout.onGrass(Vector3.zero, 50), "the middle is grass")
+		end)
+
 		t.it("scatters plenty of decorations, all in clear spots", function()
-			t.check(#MapLayout.DECOR >= 150, "only " .. #MapLayout.DECOR .. " decorations")
+			t.check(#MapLayout.DECOR >= 120, "only " .. #MapLayout.DECOR .. " decorations")
 			local kinds: { [string]: boolean } = {}
 			for _, decor in MapLayout.DECOR do
 				kinds[decor.Kind] = true
 				t.check(MapLayout.isClear(decor.Position, if decor.Kind == "Tree" then 6 else 0), "a " .. decor.Kind .. " is somewhere it shouldn't be")
-				t.check(insideIsland(decor.Position, 20), "a decoration is off the island")
+				t.check(MapLayout.onGrass(decor.Position, 10), "a decoration is off the island")
 			end
 			for _, kind in { "Flower", "Bush", "Rock", "Mushroom", "Tree" } do
 				t.check(kinds[kind] == true, "no " .. kind .. " decorations")

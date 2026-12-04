@@ -413,7 +413,7 @@ local function buildInventoryPage(page: any)
 	make("UIPadding", { PaddingTop = UDim.new(0, 4), PaddingLeft = UDim.new(0, 4), Parent = grid })
 	emptyLabel = label({
 		Position = UDim2.fromOffset(0, 120),
-		Size = UDim2.new(0, GRID_WIDTH, 0, 60),
+		Size = UDim2.fromOffset(GRID_WIDTH, 60),
 		Text = "Nothing here yet. Press ROLL!",
 		TextSize = 20,
 		TextColor3 = SOFT,

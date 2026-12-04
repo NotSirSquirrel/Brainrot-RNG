@@ -559,10 +559,17 @@ local function handleDelete(player: Player, id: unknown, count: unknown)
 	else
 		return
 	end
-	if RollService.consumeBrainrot(player, id, amount) then
-		profile.Cash += Storage.sellValue(item) * amount
-		sync(player)
+	local left = owned - amount
+	if left > 0 then
+		profile.Inventory[id] = left
+	else
+		profile.Inventory[id] = nil
+		if profile.Equipped == id then
+			equip(player, profile, nil)
+		end
 	end
+	profile.Cash += Storage.sellValue(item) * amount
+	sync(player)
 end
 
 RequestRoll.OnServerEvent:Connect(handleRequestRoll)
