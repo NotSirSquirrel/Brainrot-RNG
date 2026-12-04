@@ -97,7 +97,7 @@ end
 local function label(adornee: BasePart, title: string, subtitle: string?, color: Color3, height: number)
 	local gui = Instance.new("BillboardGui")
 	gui.Name = "Label"
-	gui.Size = UDim2.new(14, 0, if subtitle then 4 else 2.5, 0)
+	gui.Size = UDim2.fromScale(14, if subtitle then 4 else 2.5)
 	gui.StudsOffsetWorldSpace = Vector3.new(0, height, 0)
 	gui.MaxDistance = 160
 	gui.LightInfluence = 0
@@ -588,7 +588,11 @@ MapService._test = {
 	end,
 	mute = function(player: Player, value: boolean)
 		studioOnly()
-		muted[player] = if value then true else nil
+		if value then
+			muted[player] = true
+		else
+			muted[player] = nil
+		end
 	end,
 }
 

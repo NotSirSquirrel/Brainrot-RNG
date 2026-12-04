@@ -76,14 +76,17 @@ function FigureStyle.forItem(item: Brainrot): Style
 	local tier = item.Tier
 	local order = BrainrotData.tierFor(item.Rarity).Order
 	local eyeRoll = math.floor(h / 7) % 10
-	return {
-		Body = pick(FigureStyle.BODIES, h, 1),
-		Size = FigureStyle.TIER_SIZE[tier],
+	local body: BodyShape = pick(FigureStyle.BODIES, h, 1)
+	local mouth: MouthShape = pick(FigureStyle.MOUTHS, h, 11)
+	local size: number = FigureStyle.TIER_SIZE[tier] or 2.2
+	local style: Style = {
+		Body = body,
+		Size = size,
 		Color = item.StarColor,
 		Accent = darker(item.StarColor, 0.35),
 		-- Mostly two eyes; some cyclopes; Mythic and up can grow a third.
 		Eyes = if eyeRoll == 0 then 1 elseif order >= 5 and eyeRoll >= 7 then 3 else 2,
-		Mouth = pick(FigureStyle.MOUTHS, h, 11),
+		Mouth = mouth,
 		Legs = math.floor(h / 13) % 3 ~= 0,
 		Arms = math.floor(h / 17) % 2 == 0,
 		Antennae = tier == "Epic",
@@ -93,6 +96,7 @@ function FigureStyle.forItem(item: Brainrot): Style
 		Glow = order >= 4,
 		Shell = tier == "Transcendent",
 	}
+	return style
 end
 
 return FigureStyle
