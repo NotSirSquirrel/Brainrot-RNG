@@ -91,9 +91,12 @@ function RollHUD.new(remotes: Folder)
 	self:_buildLuckPill(root)
 	self:_buildBiomePill(gui)
 	self:_buildStoreButton(root)
+	self:_buildInventoryButton(root)
 
 	-- Set by the client bootstrap: open the store (optionally at a pass).
 	self.OpenStore = nil :: ((passKey: string?) -> ())?
+	-- Set by the client bootstrap: open the inventory window.
+	self.OpenInventory = nil :: (() -> ())?
 
 	return self
 end
@@ -377,6 +380,60 @@ function RollHUD._buildStoreButton(self: any, root: any)
 end
 
 ---------------------------------------------------------------------------
+-- Inventory button (above Quick Roll), with the storage count
+---------------------------------------------------------------------------
+
+function RollHUD._buildInventoryButton(self: any, root: any)
+	local holder, surface = UIKit.card(root, UDim2.fromOffset(150, 40), UDim2.new(0.5, 140, 1, -74), Vector2.new(0, 1))
+	surface.BackgroundColor3 = Color3.new(1, 1, 1)
+	local gradient = UIKit.gradient(surface, Color3.fromHex("7FE7FF"), Color3.fromHex("3A6BFF"), 100)
+	UIKit.stroke(surface, Color3.new(1, 1, 1), 2, 0.15)
+	UIKit.sheen(surface)
+	UIKit.flowGradient(gradient, 0.7)
+	local label = make("TextLabel", {
+		BackgroundTransparency = 1,
+		Position = UDim2.fromOffset(0, 2),
+		Size = UDim2.new(1, 0, 0.62, 0),
+		Font = UIKit.FONT_DISPLAY,
+		Text = "INVENTORY",
+		TextSize = 18,
+		TextColor3 = Color3.new(1, 1, 1),
+		ZIndex = 4,
+		Parent = surface,
+	})
+	UIKit.textStroke(label, INK, 2, 0.1)
+	local count = make("TextLabel", {
+		Name = "Count",
+		BackgroundTransparency = 1,
+		Position = UDim2.fromScale(0, 0.58),
+		Size = UDim2.fromScale(1, 0.38),
+		Font = UIKit.FONT_BODY,
+		Text = "0/30",
+		TextSize = 12,
+		TextColor3 = Color3.fromRGB(230, 244, 255),
+		ZIndex = 4,
+		Parent = surface,
+	})
+	UIKit.textStroke(count, INK, 1.2, 0.3)
+	local button = make("TextButton", {
+		BackgroundTransparency = 1,
+		Size = UDim2.fromScale(1, 1),
+		Text = "",
+		ZIndex = 10,
+		Parent = surface,
+	})
+	UIKit.pressable(button, holder.Scale)
+	button.Activated:Connect(function()
+		local open = self.OpenInventory
+		if open then
+			open()
+		end
+	end)
+	self.InventoryHolder = holder
+	self.InventoryCount = count
+end
+
+---------------------------------------------------------------------------
 -- Luck pill + bonus pips
 ---------------------------------------------------------------------------
 
@@ -526,6 +583,14 @@ function RollHUD.applyState(self: any, state: any)
 	self:_setLocked(self.QuickToggle, not passes.QuickRoll)
 	self:_renderToggle(self.AutoToggle, state.Settings.AutoRoll)
 	self:_renderToggle(self.QuickToggle, state.Settings.QuickRoll)
+
+	-- Storage count on the inventory button (red when full).
+	if type(state.StorageUsed) == "number" and type(state.StorageSlots) == "number" then
+		self.InventoryCount.Text = string.format("%d/%d", state.StorageUsed, state.StorageSlots)
+		self.InventoryCount.TextColor3 = if state.StorageUsed >= state.StorageSlots
+			then Color3.fromHex("FF8A8A")
+			else Color3.fromRGB(230, 244, 255)
+	end
 
 	if not previous or math.abs(previous.Luck - state.Luck) > 1e-6 then
 		UIKit.tween(self.LuckValue, 0.6, { Value = state.Luck }, Enum.EasingStyle.Quart)

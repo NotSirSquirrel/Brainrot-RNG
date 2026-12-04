@@ -37,6 +37,7 @@ local BrainrotData = require(Shared:WaitForChild("BrainrotData"))
 local RNG = require(Shared:WaitForChild("RNG"))
 local Presentation = require(Shared:WaitForChild("Presentation"))
 local Gamepasses = require(Shared:WaitForChild("Gamepasses"))
+local Storage = require(Shared:WaitForChild("Storage"))
 local BiomeService = require(script.Parent.BiomeService)
 local GamepassService = require(script.Parent.GamepassService)
 local RateLimit = require(script.Parent.Parent.Util.RateLimit)
@@ -80,6 +81,7 @@ export type RollResult = {
 	Quick: boolean,
 	Fast: boolean, -- Speed Roll pass: shorter spin
 	Duration: number, -- seconds until the next roll may start
+	Sold: number, -- cash from selling it (auto-delete or storage full), else 0
 }
 
 ---------------------------------------------------------------------------
@@ -90,9 +92,8 @@ export type RollResult = {
 -- server's reserved time and the client's cutscene can't drift apart.
 local AUTO_ROLL_TICK = 0.1
 
-local BASE_STORAGE = 30
-local STORAGE_PER_LEVEL = 10
-local MAX_STORAGE_LEVEL = 25
+-- Slots, upgrade prices and sell values live in Shared/Storage.luau.
+local MAX_STORAGE_LEVEL = Storage.MAX_LEVEL
 
 local SERVER_ANNOUNCE_MIN = 100_000
 local GLOBAL_ANNOUNCE_MIN = 10_000_000
@@ -101,12 +102,11 @@ local GLOBAL_TOPIC = "BrainrotGlobalRoll"
 local MAX_SETTING_THRESHOLD = 1e12
 
 local function storageSlots(player: Player, profile: Profile): number
-	local passSlots = if GamepassService.owns(player, "StoragePlus") then Gamepasses.STORAGE_PLUS_SLOTS else 0
-	return BASE_STORAGE + profile.StorageLevel * STORAGE_PER_LEVEL + passSlots
+	return Storage.slots(profile.StorageLevel, GamepassService.owns(player, "StoragePlus"))
 end
 
 local function storageUpgradeCost(level: number): number
-	return math.floor(250 * 1.6 ^ level)
+	return Storage.upgradeCost(level)
 end
 
 ---------------------------------------------------------------------------
@@ -127,6 +127,7 @@ local RequestRoll = makeRemote("RequestRoll")
 local SetSetting = makeRemote("SetSetting")
 local EquipBrainrot = makeRemote("EquipBrainrot")
 local UpgradeStorage = makeRemote("UpgradeStorage")
+local DeleteBrainrot = makeRemote("DeleteBrainrot")
 local RollResultRemote = makeRemote("RollResult")
 local StateSync = makeRemote("StateSync")
 local Announce = makeRemote("Announce")
@@ -373,16 +374,23 @@ local function doRoll(player: Player, profile: Profile): RollResult
 	-- Storage, Auto-Skip, Auto-Equip
 	local settings = profile.Settings
 	local outcome: RollOutcome
+	local sold = 0
 	if item.Rarity < settings.AutoSkipBelow then
 		outcome = "Skipped"
+		sold = Storage.sellValue(item)
 	elseif profile.Inventory[item.Id] then
 		profile.Inventory[item.Id] += 1
 		outcome = "Stored"
 	elseif distinctStored(profile) >= storageSlots(player, profile) then
 		outcome = "StorageFull"
+		sold = Storage.sellValue(item)
 	else
 		profile.Inventory[item.Id] = 1
 		outcome = "Stored"
+	end
+	-- Auto-deleted and overflow rolls are sold, so rolling keeps paying.
+	if sold > 0 then
+		profile.Cash += sold
 	end
 
 	local equipped = false
@@ -419,6 +427,7 @@ local function doRoll(player: Player, profile: Profile): RollResult
 		Quick = quick,
 		Fast = fast,
 		Duration = duration,
+		Sold = sold,
 	}
 	send(RollResultRemote, player, result)
 	sync(player)
@@ -528,7 +537,36 @@ local function handleUpgradeStorage(player: Player)
 	sync(player)
 end
 
+-- Deletes (sells) copies of a Brainrot: count is a whole number or "All".
+local function handleDelete(player: Player, id: unknown, count: unknown)
+	if not RateLimit.allow(player, "DeleteBrainrot", 6, 10) then
+		return
+	end
+	local profile = profiles[player]
+	if not profile or typeof(id) ~= "string" or #id > 64 then
+		return
+	end
+	local item = BrainrotData.ById[id]
+	local owned = profile.Inventory[id] or 0
+	if not item or owned <= 0 then
+		return
+	end
+	local amount: number
+	if count == "All" then
+		amount = owned
+	elseif isFiniteNumber(count) and (count :: number) >= 1 then
+		amount = math.min(owned, math.floor(count :: number))
+	else
+		return
+	end
+	if RollService.consumeBrainrot(player, id, amount) then
+		profile.Cash += Storage.sellValue(item) * amount
+		sync(player)
+	end
+end
+
 RequestRoll.OnServerEvent:Connect(handleRequestRoll)
+DeleteBrainrot.OnServerEvent:Connect(handleDelete)
 SetSetting.OnServerEvent:Connect(handleSetSetting)
 EquipBrainrot.OnServerEvent:Connect(handleEquip)
 UpgradeStorage.OnServerEvent:Connect(handleUpgradeStorage)
@@ -681,6 +719,10 @@ RollService._test = {
 	handleUpgradeStorage = function(player: Player)
 		studioOnly()
 		handleUpgradeStorage(player)
+	end,
+	handleDelete = function(player: Player, id: unknown, count: unknown)
+		studioOnly()
+		handleDelete(player, id, count)
 	end,
 	doRoll = function(player: Player): RollResult?
 		studioOnly()

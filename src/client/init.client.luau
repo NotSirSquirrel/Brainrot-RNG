@@ -8,6 +8,7 @@ local Announcer = require(script:WaitForChild("Announcer"))
 local AuraRenderer = require(script:WaitForChild("AuraRenderer"))
 local Cutscenes = require(script:WaitForChild("Cutscenes"))
 local ForgeUI = require(script:WaitForChild("ForgeUI"))
+local InventoryUI = require(script:WaitForChild("InventoryUI"))
 local MapClient = require(script:WaitForChild("MapClient"))
 local RollHUD = require(script:WaitForChild("RollHUD"))
 local Store = require(script:WaitForChild("Store"))
@@ -23,6 +24,10 @@ Store.init()
 Tags.start()
 MapClient.start(remotes)
 ForgeUI.start(remotes)
+InventoryUI.start(remotes)
+hud.OpenInventory = function()
+	InventoryUI.open(nil)
+end
 hud.OpenStore = function(passKey: string?)
 	Store.open(passKey)
 end
@@ -31,6 +36,7 @@ end
 	hud:applyState(state)
 	Store.applyState(state)
 	ForgeUI.applyState(state)
+	InventoryUI.applyState(state)
 end)
 
 -- Roll results play one at a time. The server already spaces rolls by their
@@ -81,6 +87,8 @@ if RunService:IsStudio() then
 			Store = Store,
 			MapClient = MapClient,
 			ForgeUI = ForgeUI,
+			InventoryUI = InventoryUI,
+			Storage = require(Shared:WaitForChild("Storage")),
 			BrainrotLooks = require(Shared:WaitForChild("BrainrotLooks")),
 			BrainrotFigure = require(script:WaitForChild("BrainrotFigure")),
 			FigureStyle = require(Shared:WaitForChild("FigureStyle")),

@@ -10,6 +10,7 @@ return function(t: any, deps: any)
 	local RollService = deps.RollService
 	local RateLimit = deps.RateLimit
 	local BrainrotData = deps.BrainrotData
+	local Storage = deps.Storage
 	local ReplicatedStorage = deps.ReplicatedStorage
 	local player: Player = deps.Player
 	local hooks = RollService._test
@@ -41,7 +42,7 @@ return function(t: any, deps: any)
 			t.it("creates every remote as a server-owned RemoteEvent", function()
 				local folder = ReplicatedStorage:FindFirstChild("Remotes")
 				t.check(folder ~= nil, "ReplicatedStorage.Remotes is missing")
-				for _, name in { "RequestRoll", "SetSetting", "EquipBrainrot", "UpgradeStorage", "RollResult", "StateSync", "Announce" } do
+				for _, name in { "RequestRoll", "SetSetting", "EquipBrainrot", "UpgradeStorage", "DeleteBrainrot", "RollResult", "StateSync", "Announce" } do
 					local remote = folder:FindFirstChild(name)
 					t.check(remote ~= nil and remote:IsA("RemoteEvent"), name .. " is missing or not a RemoteEvent")
 				end
@@ -190,6 +191,8 @@ return function(t: any, deps: any)
 				local result = forceRoll("skibidi")
 				t.eq(result.Outcome, "Skipped")
 				t.eq(profile.Inventory.skibidi, nil)
+				t.eq(result.Sold, Storage.sellValue(BrainrotData.ById.skibidi), "auto-deleted rolls are sold")
+				t.eq(profile.Cash, result.Sold)
 				local kept = forceRoll("alpha_wolf")
 				t.eq(kept.Outcome, "Stored")
 			end)
@@ -234,6 +237,30 @@ return function(t: any, deps: any)
 				hooks.handleUpgradeStorage(player)
 				t.eq(profile.StorageLevel, 1)
 				t.eq(profile.Cash, 5)
+			end)
+
+			t.it("deletes Brainrots for cash and refuses bad requests", function()
+				local profile = fresh()
+				profile.Inventory.gigachad = 3
+				hooks.handleEquip(player, "gigachad")
+				local value = Storage.sellValue(BrainrotData.ById.gigachad)
+				RateLimit.reset(player)
+				hooks.handleDelete(player, "gigachad", 1)
+				t.eq(profile.Inventory.gigachad, 2)
+				t.eq(profile.Cash, value)
+				local bads: { any } = { 0, -2, 0 / 0, math.huge, "lots", {} }
+				for _, bad in bads do
+					hooks.handleDelete(player, "gigachad", bad)
+				end
+				hooks.handleDelete(player, "not_a_brainrot", "All")
+				hooks.handleDelete(player, "sigma", "All") -- not owned
+				t.eq(profile.Inventory.gigachad, 2, "bad deletes changed the inventory")
+				t.eq(profile.Cash, value)
+				RateLimit.reset(player)
+				hooks.handleDelete(player, "gigachad", 99)
+				t.eq(profile.Inventory.gigachad, nil, "deleting more than owned deletes them all")
+				t.eq(profile.Cash, value * 3)
+				t.eq(profile.Equipped, nil, "deleting the last copy unequips it")
 			end)
 
 			t.it("consumes Brainrots for crafting and unequips when the last copy goes", function()

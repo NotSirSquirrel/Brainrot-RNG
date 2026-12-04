@@ -425,9 +425,11 @@ end
 
 local function badgeFor(result: any, item: Brainrot): (string?, Color3?)
 	if result.Outcome == "StorageFull" then
-		return "STORAGE FULL", Color3.fromHex("FF5A5A")
+		local sold = if type(result.Sold) == "number" and result.Sold > 0 then " - SOLD $" .. tostring(result.Sold) else ""
+		return "STORAGE FULL" .. sold, Color3.fromHex("FF5A5A")
 	elseif result.Outcome == "Skipped" then
-		return "AUTO-SKIPPED", Color3.fromHex("A9A3C9")
+		local sold = if type(result.Sold) == "number" and result.Sold > 0 then " +$" .. tostring(result.Sold) else ""
+		return "AUTO-DELETED" .. sold, Color3.fromHex("A9A3C9")
 	elseif result.Equipped then
 		return "EQUIPPED!", Color3.fromHex("5CFF9D")
 	elseif result.Bonus then

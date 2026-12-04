@@ -14,6 +14,8 @@
 	    owner facing the camera; the roll pictures frame it on screen
 	  - every creature kind has a builder and faces the viewer
 	  - map toasts fit on screen and the map's decorations animate
+	  - the inventory window fits, has a picture on every card, and the
+	    settings tab is readable
 	  - the Forge window fits on screen with every gauntlet row readable
 	  - (full run only) a real Star4 cutscene plays in its time budget and
 	    leaves the screen clean afterwards
@@ -76,6 +78,7 @@ return function(t: any, deps: any)
 				QuickRoll = hud.QuickToggle.Holder,
 				Luck = hud.LuckHolder,
 				Store = hud.StoreHolder,
+				Inventory = hud.InventoryHolder,
 			}
 			for name, gui in parts do
 				local min, max = rectOf(gui)
@@ -84,7 +87,7 @@ return function(t: any, deps: any)
 					string.format("%s is off-screen (%d,%d)-(%d,%d) in %dx%d", name, min.X, min.Y, max.X, max.Y, viewport.X, viewport.Y)
 				)
 			end
-			local names = { "Roll", "AutoRoll", "QuickRoll", "Luck", "Store" }
+			local names = { "Roll", "AutoRoll", "QuickRoll", "Luck", "Store", "Inventory" }
 			for i = 1, #names do
 				for j = i + 1, #names do
 					t.check(not overlaps(parts[names[i]], parts[names[j]]), names[i] .. " overlaps " .. names[j])
@@ -467,6 +470,79 @@ return function(t: any, deps: any)
 
 		t.it("animates the crystal and the secret orbs", function()
 			t.check(MapClient._test.spinCount() >= 4, "map decorations aren't animating")
+		end)
+	end)
+
+	t.describe("inventory window", function()
+		local InventoryUI = deps.InventoryUI
+
+		local function inside(child: GuiObject, parent: GuiObject): boolean
+			local cMin, cMax = rectOf(child)
+			local pMin, pMax = rectOf(parent)
+			return cMin.X >= pMin.X - 1 and cMin.Y >= pMin.Y - 1 and cMax.X <= pMax.X + 1 and cMax.Y <= pMax.Y + 1
+		end
+
+		t.it("opens on screen with cards, storage bar and buttons inside", function()
+			InventoryUI.open("Inventory")
+			frames(40)
+			local viewport = workspace.CurrentCamera.ViewportSize
+			local panel = InventoryUI._test.getPanel()
+			local pMin, pMax = rectOf(panel)
+			t.check(
+				pMin.X >= 0 and pMin.Y >= 0 and pMax.X <= viewport.X and pMax.Y <= viewport.Y,
+				string.format("inventory is off-screen in a %dx%d window", viewport.X, viewport.Y)
+			)
+			local page = InventoryUI._test.getPages().Inventory
+			for _, name in { "StorageBar", "BuySlots", "Grid" } do
+				local child = page:FindFirstChild(name)
+				t.check(child ~= nil and inside(child, panel), name .. " is missing or spills out")
+			end
+			local state = hud.State
+			local owned = state and state.Inventory or {}
+			local count = 0
+			for id, card in InventoryUI._test.getCards() do
+				count += 1
+				t.check(owned[id] ~= nil and owned[id] > 0, id .. " has a card but isn't owned")
+				local picture = card.Holder:FindFirstChildOfClass("ViewportFrame")
+				t.check(picture ~= nil and picture:FindFirstChildOfClass("Model") ~= nil, id .. " card has no picture")
+			end
+			t.eq(count, deps.Storage.used(owned), "one card per owned Brainrot")
+		end)
+
+		t.it("shows a selected Brainrot with readable buttons", function()
+			local first: string? = nil
+			for id in InventoryUI._test.getCards() do
+				first = id
+				break
+			end
+			if not first then
+				t.note("no Brainrots owned yet; roll once to check the detail panel")
+				return
+			end
+			InventoryUI._test.select(first)
+			frames(5)
+			local detail = InventoryUI._test.getPages().Inventory:FindFirstChild("Detail")
+			t.check(detail.Visible, "detail panel didn't open")
+			for _, name in { "Equip", "DeleteAll" } do
+				local b = detail:FindFirstChild(name)
+				t.check(b ~= nil and b.TextFits and inside(b, detail), name .. " button is cut off")
+			end
+		end)
+
+		t.it("fits the settings tab", function()
+			InventoryUI._test.showTab("Settings")
+			frames(5)
+			local page = InventoryUI._test.getPages().Settings
+			for _, child in page:GetDescendants() do
+				if child:IsA("TextLabel") or child:IsA("TextButton") then
+					t.check(child.TextFits, "settings text cut off: " .. child.Text)
+					t.check(inside(child, page), "settings item spills out: " .. child.Text)
+				end
+			end
+			InventoryUI._test.showTab("Inventory")
+			InventoryUI.close()
+			frames(20)
+			t.check(not InventoryUI.isOpen(), "inventory still open")
 		end)
 	end)
 
