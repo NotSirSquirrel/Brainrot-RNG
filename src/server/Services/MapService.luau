@@ -198,17 +198,25 @@ local function aliveCharacterPlayer(hit: BasePart): Player?
 	return nil
 end
 
-local function startObby(player: Player, key: string)
+-- Starts (or restarts) the run timer. Returns true if this began a new run.
+local function startObby(player: Player, key: string): boolean
 	local obby = MapLayout.ObbyByKey[key]
 	if not obby then
-		return
+		return false
 	end
 	local starts = obbyStarts[player]
 	if not starts then
 		starts = {}
 		obbyStarts[player] = starts
 	end
+	local fresh = starts[key] == nil
 	starts[key] = os.clock()
+	return fresh
+end
+
+local function isRunning(player: Player, key: string): boolean
+	local starts = obbyStarts[player]
+	return starts ~= nil and starts[key] ~= nil
 end
 
 -- Returns whether the reward was given, and why not.
@@ -340,10 +348,28 @@ end
 local function buildObby(parent: Instance, obby: MapLayout.Obby)
 	local f = folder(obby.Key .. "Obby", parent)
 	local light1 = obby.Color:Lerp(WHITE, 0.35)
-	local startPad = boxPart(f, "Start", obby.Start, obby.Color, Enum.Material.SmoothPlastic)
-	onTouch(startPad, "Start" .. obby.Key, function(player)
-		startObby(player, obby.Key)
-	end)
+	boxPart(f, "Start", obby.Start, obby.Color, Enum.Material.SmoothPlastic)
+	-- An invisible box over the start pad: walking or jumping through any
+	-- part of it starts the run (touching just the pad was easy to miss).
+	local zoneHeight = 10
+	local zone = part(
+		f,
+		"StartZone",
+		Vector3.new(obby.Start.Size.X, zoneHeight, obby.Start.Size.Z),
+		CFrame.new(obby.Start.Position + Vector3.new(0, obby.Start.Size.Y / 2 + zoneHeight / 2, 0)),
+		obby.Color
+	)
+	zone.Transparency = 1
+	zone.CanCollide = false
+	zone.CanQuery = false
+	zone.CastShadow = false
+	zone:SetAttribute("Decor", true)
+	local function begin(player: Player)
+		if startObby(player, obby.Key) then
+			notify(player, "Info", obby.Name, "GO! Reach the gold button at the end.", obby.Color)
+		end
+	end
+	onTouch(zone, "Start" .. obby.Key, begin)
 	sign(
 		f,
 		obby.Start.Position + Vector3.new(obby.Start.Size.X / 2 - 1, 0.5, obby.Start.Size.Z / 2 - 1),
@@ -353,7 +379,16 @@ local function buildObby(parent: Instance, obby: MapLayout.Obby)
 	)
 	for index, platform in obby.Platforms do
 		local color = if index % 2 == 0 then obby.Color else light1
-		boxPart(f, "Platform", platform, color, Enum.Material.SmoothPlastic)
+		local p = boxPart(f, "Platform", platform, color, Enum.Material.SmoothPlastic)
+		-- Jumping straight onto the first platforms also starts a run, so
+		-- nobody reaches the end without one.
+		if index <= 2 then
+			onTouch(p, "Begin" .. obby.Key, function(player)
+				if not isRunning(player, obby.Key) then
+					begin(player)
+				end
+			end)
+		end
 	end
 	boxPart(f, "Finish", obby.Finish, obby.Color, Enum.Material.SmoothPlastic)
 	local button = boxPart(f, "Button", obby.Button, Color3.fromRGB(255, 220, 80), Enum.Material.Neon)
@@ -364,6 +399,8 @@ local function buildObby(parent: Instance, obby: MapLayout.Obby)
 		local ok, reason = finishObby(player, obby.Key)
 		if not ok and reason == "not started" then
 			notify(player, "Info", obby.Name, "Start from the beginning to claim the luck!", obby.Color)
+		elseif not ok and reason == "too fast" then
+			notify(player, "Info", obby.Name, "Too fast! Do the whole course to claim the luck.", obby.Color)
 		end
 	end)
 	local lava = obby.Lava

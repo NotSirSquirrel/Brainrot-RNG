@@ -198,13 +198,14 @@ rays, soft clouds and warm colour grading (`src/server/Services/Landscape.luau`)
 when the server starts. Because it is built by script, the map shows up when you
 press Play, not in edit mode.
 
-- **Easy Obby** (north): 9 wide platforms that rise gently, with a safe drop onto the grass.
-  The reward is +0.3 luck for 60 s.
-- **Hard Obby** (east): 13 small platforms and narrow beams over lava. Lava sends you
-  back to the start. The reward is +0.5 luck for 60 s.
-- Touch the start pad, then the CLAIM LUCK button at the end.
-  - The server pays only if you started the obby and took at least the minimum time a real run needs (6 s easy, 8 s hard).
+- **Easy Obby** (north): 12 jumps that zigzag and climb, with two narrow planks and two small pads.
+  Falling drops you onto the grass. The reward is +0.35 luck for 90 s.
+- **Hard Obby** (east): 29 near-max jumps on tiny pillars and thin beams, climbing about
+  30 studs over lava in three switchbacks. Lava sends you back to the start. The reward is +1 luck for 180 s.
+- Walk through the start pad (or land on the first jumps) and you get a "GO!" message. Then touch the CLAIM LUCK button at the end.
+  - The server pays only if you started the obby and took at least the minimum time a real run needs (7 s easy, 13 s hard).
   - Then it teleports you back to the hub.
+- Every jump is checked against the default jump height and walk speed (`MapLayout.maxGap`), so each one can be made.
 
 ### Areas (Built)
 Three spots to explore, each with a sign (`MapLayout.AREAS`, built by `Landscape.buildAreas`):

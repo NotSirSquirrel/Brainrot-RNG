@@ -126,7 +126,7 @@ MapLayout.TREES = {
 	Vector3.new(24, 0, -56),
 	Vector3.new(-22, 0, -92),
 	Vector3.new(30, 0, -110),
-	Vector3.new(110, 0, -40),
+	Vector3.new(60, 0, -40),
 	Vector3.new(120, 0, 40),
 	Vector3.new(-140, 0, -20),
 	Vector3.new(-100, 0, 100),
@@ -137,41 +137,60 @@ MapLayout.TREES = {
 ---------------------------------------------------------------------------
 
 -- Builds a run of platforms heading along `dir` from the start pad.
-local function course(start: Box, dir: Vector3, specs: { { size: Vector3, gap: number, rise: number, side: number } }): ({ Box }, Box)
+type Step = { size: Vector3, gap: number, rise: number, shift: number?, turn: Vector3? }
+
+-- Lays platforms one after another. Each step sits `gap` studs (edge to
+-- edge) past the previous one along the current direction, `rise` studs
+-- higher, and `shift` studs to the side. `turn` changes direction first.
+local function course(start: Box, firstDir: Vector3, steps: { Step }): ({ Box }, Box)
 	local platforms: { Box } = {}
 	local previous = start
-	local side = Vector3.new(-dir.Z, 0, dir.X)
-	local along = start.Position
-	local previousHalf = math.abs(start.Size:Dot(dir)) / 2
-	for _, spec in specs do
-		local half = math.abs(spec.size:Dot(dir)) / 2
-		along = along + dir * (previousHalf + spec.gap + half)
-		local top = MapLayout.top(previous) + spec.rise
-		local centre = Vector3.new(along.X, 0, along.Z) + side * spec.side
-		local platform = box(centre.X, top, centre.Z, spec.size.X, spec.size.Y, spec.size.Z)
+	local dir = firstDir
+	for _, step in steps do
+		if step.turn then
+			dir = step.turn
+		end
+		local side = Vector3.new(-dir.Z, 0, dir.X)
+		local previousHalf = math.abs(previous.Size:Dot(dir)) / 2
+		local half = math.abs(step.size:Dot(dir)) / 2
+		local base = Vector3.new(previous.Position.X, 0, previous.Position.Z)
+		local centre = base + dir * (previousHalf + step.gap + half) + side * (step.shift or 0)
+		local platform = box(centre.X, MapLayout.top(previous) + step.rise, centre.Z, step.size.X, step.size.Y, step.size.Z)
 		table.insert(platforms, platform)
 		previous = platform
-		previousHalf = half
 	end
 	local finish = table.remove(platforms) :: Box
 	return platforms, finish
 end
 
+local PAD = Vector3.new(5, 1, 5)
+local PILLAR = Vector3.new(2, 1, 2)
+local TINY = Vector3.new(1.5, 1, 1.5)
+local FINISH = Vector3.new(12, 1, 12)
+
+-- Easy: 12 jumps zigzagging north, with two narrow planks and two small pads.
 local function easyObby(): Obby
 	local start = box(0, 1, -70, 10, 1, 10)
-	local specs = {}
-	for i = 1, 9 do
-		table.insert(specs, { size = Vector3.new(7, 1, 7), gap = 4, rise = 1, side = if i % 2 == 0 then 2 else -2 })
+	local steps: { Step } = {}
+	for i = 1, 12 do
+		local plank = i == 4 or i == 8
+		local small = i == 6 or i == 11
+		table.insert(steps, {
+			size = if plank then Vector3.new(2, 1, 6) elseif small then Vector3.new(3, 1, 3) else PAD,
+			gap = if plank then 4.5 else 5,
+			rise = if i % 3 == 0 then 0 else 1.2,
+			shift = if i % 2 == 0 then 3 else -3,
+		})
 	end
-	table.insert(specs, { size = Vector3.new(12, 1, 12), gap = 4, rise = 1, side = 0 })
-	local platforms, finish = course(start, Vector3.new(0, 0, -1), specs)
+	table.insert(steps, { size = FINISH, gap = 5, rise = 1 })
+	local platforms, finish = course(start, Vector3.new(0, 0, -1), steps)
 	local finishTop = MapLayout.top(finish)
 	return {
 		Key = "Easy",
 		Name = "Easy Obby",
-		Luck = 0.3,
-		Duration = 60,
-		MinTime = 6,
+		Luck = 0.35,
+		Duration = 90,
+		MinTime = 7,
 		Color = Color3.fromHex("56F28A"),
 		Start = start,
 		Platforms = platforms,
@@ -182,37 +201,78 @@ local function easyObby(): Obby
 	}
 end
 
+-- Hard: 29 near-max jumps over lava on tiny pillars and thin beams, climbing
+-- about 30 studs in three switchbacks. Fall once and you start again.
 local function hardObby(): Obby
 	local start = box(80, 1, 0, 10, 1, 10)
-	local specs = {}
-	for i = 1, 13 do
-		-- Every third jump lands on a narrow beam.
-		local beam = i % 3 == 0
-		table.insert(specs, {
-			size = if beam then Vector3.new(7, 1, 1.6) else Vector3.new(4, 1, 4),
-			gap = 6,
-			rise = 2,
-			side = if beam then 0 elseif i % 2 == 0 then 2 else -2,
-		})
-	end
-	table.insert(specs, { size = Vector3.new(12, 1, 12), gap = 5, rise = 2, side = 0 })
-	local dir = Vector3.new(1, 0, 0)
-	local platforms, finish = course(start, dir, specs)
+	local east, north, west = Vector3.new(1, 0, 0), Vector3.new(0, 0, -1), Vector3.new(-1, 0, 0)
+	local beamX = Vector3.new(6, 1, 1.2)
+	local beamZ = Vector3.new(1.5, 1, 5)
+	local steps: { Step } = {
+		-- Leg 1, heading east
+		{ size = PILLAR, gap = 5.5, rise = 1.5 },
+		{ size = PILLAR, gap = 5.5, rise = 1.5, shift = 2.5 },
+		{ size = beamX, gap = 5, rise = 1 },
+		{ size = TINY, gap = 5.5, rise = 1.5, shift = -2.5 },
+		{ size = PILLAR, gap = 6, rise = 0 },
+		{ size = beamX, gap = 5, rise = 1.5, shift = 2 },
+		{ size = TINY, gap = 5.5, rise = 1 },
+		{ size = PILLAR, gap = 6, rise = -1, shift = -2 },
+		-- Turn north
+		{ size = Vector3.new(3, 1, 3), gap = 5, rise = 1.5, turn = north },
+		{ size = beamZ, gap = 5, rise = 1.5 },
+		{ size = Vector3.new(3, 1, 3), gap = 5, rise = 1 },
+		-- Leg 2, heading west
+		{ size = PILLAR, gap = 5.5, rise = 1.5, turn = west },
+		{ size = beamX, gap = 5, rise = 1.5, shift = 2 },
+		{ size = TINY, gap = 5.5, rise = 1, shift = -2 },
+		{ size = TINY, gap = 5.5, rise = 1.5 },
+		{ size = PILLAR, gap = 6, rise = 0, shift = 2 },
+		{ size = beamX, gap = 5.5, rise = 1 },
+		{ size = TINY, gap = 5.5, rise = 1.5, shift = -2 },
+		-- Turn north again
+		{ size = Vector3.new(3, 1, 3), gap = 5, rise = 1.5, turn = north },
+		{ size = beamZ, gap = 5, rise = 1.5 },
+		{ size = Vector3.new(3, 1, 3), gap = 5, rise = 1 },
+		-- Leg 3, heading east to the top
+		{ size = PILLAR, gap = 6, rise = 1.5, turn = east },
+		{ size = TINY, gap = 5.5, rise = 1.5, shift = 2 },
+		{ size = beamX, gap = 5.5, rise = 1, shift = -2 },
+		{ size = TINY, gap = 6, rise = 0 },
+		{ size = TINY, gap = 5.5, rise = 1.5, shift = 2 },
+		{ size = beamX, gap = 5.5, rise = 1 },
+		{ size = PILLAR, gap = 6, rise = -1, shift = -2 },
+		{ size = TINY, gap = 6, rise = 1.5 },
+		{ size = FINISH, gap = 5.5, rise = 1 },
+	}
+	local platforms, finish = course(start, east, steps)
 	local finishTop = MapLayout.top(finish)
-	local fromX = start.Position.X + start.Size.X / 2
-	local toX = finish.Position.X + finish.Size.X / 2
+	-- One sheet of lava under the whole course, stopping at the start pad.
+	local minX, maxX, minZ, maxZ = math.huge, -math.huge, math.huge, -math.huge
+	local all = table.clone(platforms)
+	table.insert(all, finish)
+	for _, p in all do
+		minX = math.min(minX, p.Position.X - p.Size.X / 2)
+		maxX = math.max(maxX, p.Position.X + p.Size.X / 2)
+		minZ = math.min(minZ, p.Position.Z - p.Size.Z / 2)
+		maxZ = math.max(maxZ, p.Position.Z + p.Size.Z / 2)
+	end
+	local fromX = math.max(start.Position.X + start.Size.X / 2, minX - 4)
+	local toX = maxX + 4
+	minZ -= 4
+	maxZ += 4
 	return {
 		Key = "Hard",
 		Name = "Hard Obby",
-		Luck = 0.5,
-		Duration = 60,
-		MinTime = 8,
+		Luck = 1,
+		Duration = 180,
+		MinTime = 13,
 		Color = Color3.fromHex("FF5A3D"),
 		Start = start,
 		Platforms = platforms,
 		Finish = finish,
 		Button = box(finish.Position.X, finishTop + 0.6, finish.Position.Z, 4, 0.6, 4),
-		Lava = box((fromX + toX) / 2, 0.3, 0, toX - fromX, 0.3, 18),
+		Lava = box((fromX + toX) / 2, 0.3, (minZ + maxZ) / 2, toX - fromX, 0.3, maxZ - minZ),
 		Return = Vector3.new(68, 3, 0),
 	}
 end
@@ -346,7 +406,7 @@ MapLayout.CORNER_RADIUS = 70
 -- Places worth walking to.
 MapLayout.AREAS = {
 	-- Glowing crystals in a ring of standing stones.
-	{ Key = "CrystalGrove", Name = "Crystal Grove", Center = Vector3.new(125, 0, -85), Radius = 22 },
+	{ Key = "CrystalGrove", Name = "Crystal Grove", Center = Vector3.new(125, 0, -90), Radius = 22 },
 	-- A striped lighthouse with a sweeping beam and a pier into the sea.
 	{ Key = "Lighthouse", Name = "Lighthouse Point", Center = Vector3.new(-205, 0, -50), Radius = 16 },
 	-- Pink blossom trees round a little gazebo.

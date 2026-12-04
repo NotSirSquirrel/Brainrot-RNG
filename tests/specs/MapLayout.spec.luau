@@ -50,11 +50,18 @@ return function(t: any, deps: any)
 		t.it("has an easy and a hard obby with the designed rewards", function()
 			local easy, hard = MapLayout.ObbyByKey.Easy, MapLayout.ObbyByKey.Hard
 			t.check(easy ~= nil and hard ~= nil, "missing an obby")
-			t.near(easy.Luck, 0.3, 1e-9)
-			t.near(hard.Luck, 0.5, 1e-9)
-			t.eq(easy.Duration, 60)
-			t.eq(hard.Duration, 60)
+			t.near(easy.Luck, 0.35, 1e-9)
+			t.near(hard.Luck, 1, 1e-9)
+			t.eq(easy.Duration, 90)
+			t.eq(hard.Duration, 180)
 			t.check(hard.MinTime > easy.MinTime, "the hard obby should take longer")
+			t.check(#easy.Platforms >= 12, "the easy obby should have at least 12 jumps")
+			t.check(#hard.Platforms >= 25, "the hard obby should be long")
+			local highest = 0
+			for _, platform in hard.Platforms do
+				highest = math.max(highest, MapLayout.top(platform))
+			end
+			t.check(highest >= 25, "the hard obby should climb high over the lava")
 		end)
 
 		for _, obby in MapLayout.Obbies do
