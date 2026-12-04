@@ -41,18 +41,21 @@ export type Style = {
 
 local FigureStyle = {}
 
-FigureStyle.BODIES = { "Ball", "Block", "Pillar" } :: { BodyShape }
-FigureStyle.MOUTHS = { "Smile", "Grin", "Shock" } :: { MouthShape }
+local BODIES: { BodyShape } = { "Ball", "Block", "Pillar" }
+local MOUTHS: { MouthShape } = { "Smile", "Grin", "Shock" }
+FigureStyle.BODIES = BODIES
+FigureStyle.MOUTHS = MOUTHS
 
 -- Bigger figures for rarer tiers.
-FigureStyle.TIER_SIZE = {
+local TIER_SIZE: { [string]: number } = {
 	Common = 2.2,
 	Uncommon = 2.4,
 	Epic = 2.6,
 	Legendary = 2.8,
 	Mythic = 3.0,
 	Transcendent = 3.2,
-} :: { [BrainrotData.TierName]: number }
+}
+FigureStyle.TIER_SIZE = TIER_SIZE
 
 -- djb2, kept in 32 bits so it is identical everywhere.
 function FigureStyle.hash(text: string): number
@@ -76,9 +79,9 @@ function FigureStyle.forItem(item: Brainrot): Style
 	local tier = item.Tier
 	local order = BrainrotData.tierFor(item.Rarity).Order
 	local eyeRoll = math.floor(h / 7) % 10
-	local body: BodyShape = pick(FigureStyle.BODIES, h, 1)
-	local mouth: MouthShape = pick(FigureStyle.MOUTHS, h, 11)
-	local size: number = FigureStyle.TIER_SIZE[tier] or 2.2
+	local body: BodyShape = pick(BODIES, h, 1)
+	local mouth: MouthShape = pick(MOUTHS, h, 11)
+	local size: number = TIER_SIZE[tier] or 2.2
 	local style: Style = {
 		Body = body,
 		Size = size,
