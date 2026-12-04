@@ -25,11 +25,12 @@ This keeps Studio in sync with the code, so every saved change appears in Studio
    ```bash
    curl -sSf https://raw.githubusercontent.com/rojo-rbx/rokit/main/scripts/install.sh | bash
    ```
-   Close Terminal and open it again afterwards.
+   Close Terminal and open it again afterwards. Check that `rokit --version` prints a version.
 2. Get the code and install the tools:
    ```bash
    git clone https://github.com/NotSirSquirrel/Brainrot-RNG.git
    cd Brainrot-RNG
+   git checkout claude/friendly-brahmagupta-6j92jb
    rokit install
    ```
 3. Install the Rojo plugin into Studio (do this with Studio closed):
@@ -46,7 +47,10 @@ This keeps Studio in sync with the code, so every saved change appears in Studio
 6. **File > Publish to Roblox** saves the place to your account. Do this before testing
    announcements (MessagingService) or buying game passes, which only work in a published place.
 
-Next time, you only need `rojo serve` and **Connect**.
+Next time, you only need `rojo serve` (run from the `Brainrot-RNG` folder) and **Connect**.
+
+If you see `rojo: command not found`, you're either outside the `Brainrot-RNG` folder or on a branch
+without `aftman.toml`. Run `git checkout claude/friendly-brahmagupta-6j92jb`, then `rokit install`.
 
 ## Game passes
 
