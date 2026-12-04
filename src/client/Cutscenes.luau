@@ -35,6 +35,7 @@ local RNG = require(Shared:WaitForChild("RNG"))
 local Presentation = require(Shared:WaitForChild("Presentation"))
 local ColorUtil = require(Shared:WaitForChild("ColorUtil"))
 local UIKit = require(script.Parent.UIKit)
+local Portrait = require(script.Parent.Portrait)
 
 type Brainrot = BrainrotData.Brainrot
 
@@ -86,6 +87,9 @@ local revealOdds: any
 local revealScale: any
 local hud: any
 local cardToken = 0
+local cardPortrait: Portrait.Portrait
+local cardPortraitScale: UIScale
+local revealPortrait: Portrait.Portrait
 
 ---------------------------------------------------------------------------
 -- Small helpers
@@ -294,6 +298,20 @@ function Cutscenes._buildCard()
 	})
 	UIKit.round(cardBadge)
 	UIKit.stroke(cardBadge, INK, 2, 0.2)
+
+	-- A spinning 3D picture of the Brainrot, above the card.
+	cardPortrait = Portrait.new({
+		Name = "CardPortrait",
+		AnchorPoint = Vector2.new(0.5, 1),
+		Position = UDim2.new(0.5, 0, 0.38, -58),
+		Size = UDim2.fromScale(0.2, 0.2),
+		SizeConstraint = Enum.SizeConstraint.RelativeYY,
+		ImageTransparency = 1,
+		ZIndex = 12,
+		Parent = gui,
+	})
+	make("UISizeConstraint", { MaxSize = Vector2.new(110, 110), Parent = cardPortrait.Viewport })
+	cardPortraitScale = make("UIScale", { Scale = 1, Parent = cardPortrait.Viewport })
 end
 
 -- The big centered reveal shown on top of the blackout.
@@ -351,6 +369,19 @@ function Cutscenes._buildReveal()
 		Parent = reveal,
 	})
 	UIKit.textStroke(revealOdds, INK, 3, 0.1)
+
+	-- Big spinning 3D picture above the name.
+	-- Sized when shown, to the room above the text (see showReveal).
+	revealPortrait = Portrait.new({
+		Name = "RevealPortrait",
+		AnchorPoint = Vector2.new(0.5, 1),
+		Position = UDim2.new(0.5, 0, 0.5, -116),
+		Size = UDim2.fromOffset(200, 200),
+		ImageTransparency = 1,
+		Visible = false,
+		ZIndex = 21,
+		Parent = gui,
+	})
 end
 
 ---------------------------------------------------------------------------
@@ -377,6 +408,7 @@ local function showCard()
 	cardToken += 1
 	cardGroup.GroupTransparency = 0
 	cardBadge.Visible = false
+	cardPortrait.Viewport.ImageTransparency = 1
 end
 
 local function hideCardLater(delay: number)
@@ -386,6 +418,7 @@ local function hideCardLater(delay: number)
 		if token == cardToken then
 			tween(cardGroup, 0.4, { GroupTransparency = 1 })
 			tween(cardScale, 0.4, { Scale = 0.92 })
+			tween(cardPortrait.Viewport, 0.4, { ImageTransparency = 1 })
 		end
 	end)
 end
@@ -410,6 +443,10 @@ local function finalizeCard(item: Brainrot, result: any, hold: number)
 	setCardItem(item)
 	cardScale.Scale = 1.25
 	tween(cardScale, 0.45, { Scale = 1 }, Enum.EasingStyle.Back)
+	cardPortrait:set(item)
+	cardPortrait.Viewport.ImageTransparency = 0
+	cardPortraitScale.Scale = 0.4
+	tween(cardPortraitScale, 0.5, { Scale = 1 }, Enum.EasingStyle.Back)
 	local badgeText, badgeColor = badgeFor(result, item)
 	if badgeText and badgeColor then
 		cardBadge.Text = badgeText
@@ -691,6 +728,12 @@ local function showReveal(item: Brainrot)
 	revealName.TextTransparency = 1
 	revealTier.TextTransparency = 1
 	revealOdds.TextTransparency = 1
+	revealPortrait:set(item)
+	local room = math.clamp(gui.AbsoluteSize.Y / 2 - 116 - 8, 0, 200)
+	revealPortrait.Viewport.Size = UDim2.fromOffset(room, room)
+	revealPortrait.Viewport.Visible = room >= 48
+	revealPortrait.Viewport.ImageTransparency = 1
+	tween(revealPortrait.Viewport, 0.35, { ImageTransparency = 0 })
 	tween(revealScale, 0.6, { Scale = 1 }, Enum.EasingStyle.Back)
 	tween(revealName, 0.25, { TextTransparency = 0 })
 	task.delay(0.15, function()
@@ -705,9 +748,11 @@ local function hideReveal(time: number)
 	tween(revealName, time, { TextTransparency = 1 })
 	tween(revealTier, time, { TextTransparency = 1 })
 	tween(revealOdds, time, { TextTransparency = 1 })
+	tween(revealPortrait.Viewport, time, { ImageTransparency = 1 })
 	tween(revealScale, time, { Scale = 0.9 })
 	task.delay(time, function()
 		reveal.Visible = false
+		revealPortrait.Viewport.Visible = false
 	end)
 end
 
@@ -1008,6 +1053,12 @@ Cutscenes._test = {
 	end,
 	getRevealName = function()
 		return revealName
+	end,
+	getCardPortrait = function(): Portrait.Portrait
+		return cardPortrait
+	end,
+	getRevealPortrait = function(): Portrait.Portrait
+		return revealPortrait
 	end,
 }
 

@@ -93,6 +93,8 @@ local deps = {
 	Presentation = fakeRequire(shared.Presentation),
 	ColorUtil = fakeRequire(shared.ColorUtil),
 	Gamepasses = fakeRequire(shared.Gamepasses),
+	MapLayout = fakeRequire(shared.MapLayout),
+	FigureStyle = fakeRequire(shared.FigureStyle),
 }
 
 local results = TestKit.newResults()

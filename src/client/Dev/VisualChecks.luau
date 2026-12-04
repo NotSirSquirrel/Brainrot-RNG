@@ -10,6 +10,9 @@
 	  - every tier's aura has exactly the layers it should, motes can't
 	    collide with anything, god-tier post effects switch on and off
 	  - auras clean up fully when unequipped
+	  - every Brainrot has a 3D figure; the equipped one floats behind its
+	    owner facing the camera; the roll pictures frame it on screen
+	  - map toasts fit on screen and the map's decorations animate
 	  - (full run only) a real Star4 cutscene plays in its time budget and
 	    leaves the screen clean afterwards
 ]]
@@ -318,9 +321,127 @@ return function(t: any, deps: any)
 			t.check(aura.Light.Color ~= first, "Rave aura colour did not change")
 		end)
 
+		t.it("floats every tier's Brainrot behind its owner, facing the camera", function()
+			local camera = workspace.CurrentCamera
+			for _, tier in BrainrotData.Tiers do
+				local item = BrainrotData.ByTier[tier.Name][1]
+				equipLocally(item.Id)
+				frames(40) -- let it catch up and turn
+				local aura = AuraRenderer._test.getAura(character)
+				local model = aura and aura.Model
+				t.check(model ~= nil and model.Parent ~= nil, tier.Name .. ": no companion")
+				if not model then
+					continue
+				end
+				local pivot = model:GetPivot()
+				local offset = root.CFrame:PointToObjectSpace(pivot.Position)
+				t.check(offset.Z > 1.5, tier.Name .. " companion isn't behind its owner")
+				t.check((pivot.Position - root.Position).Magnitude < 10, tier.Name .. " companion is too far away")
+				local toCamera = (camera.CFrame.Position - pivot.Position) * Vector3.new(1, 0, 1)
+				if toCamera.Magnitude > 1 then
+					t.check(pivot.LookVector:Dot(toCamera.Unit) > 0.5, tier.Name .. " companion isn't facing the camera")
+				end
+				for _, part in model:GetDescendants() do
+					if part:IsA("BasePart") then
+						t.check(part.Anchored and not part.CanCollide and not part.CanQuery and not part.CanTouch, tier.Name .. " companion part can affect physics")
+					end
+				end
+				t.check(model:FindFirstChild("CompanionName", true) ~= nil, tier.Name .. " companion has no name tag")
+			end
+		end)
+
 		-- Put back whatever the server had equipped.
 		character:SetAttribute("Brainrot", originalId)
 		frames(2)
+	end)
+
+	t.describe("brainrot pictures", function()
+		local BrainrotFigure = deps.BrainrotFigure
+
+		t.it("builds a sensible figure for every Brainrot", function()
+			local problems = {}
+			for _, item in BrainrotData.List do
+				local model = BrainrotFigure.build(item)
+				local parts = 0
+				for _, part in model:GetDescendants() do
+					if part:IsA("BasePart") then
+						parts += 1
+						if not (part.Anchored and not part.CanCollide and not part.CanTouch) then
+							table.insert(problems, item.Id .. " has a physical part")
+							break
+						end
+					end
+				end
+				local size = model:GetExtentsSize()
+				if not model.PrimaryPart then
+					table.insert(problems, item.Id .. " has no PrimaryPart")
+				elseif parts < 5 then
+					table.insert(problems, item.Id .. " has only " .. parts .. " parts")
+				elseif size.Magnitude > 12 then
+					table.insert(problems, string.format("%s is too big (%.1f studs)", item.Id, size.Magnitude))
+				end
+				model:Destroy()
+			end
+			t.check(#problems == 0, table.concat(problems, ", "))
+		end)
+
+		for _, which in { "Card", "Reveal" } do
+			t.it("frames the Brainrot in the " .. string.lower(which) .. " picture", function()
+				local portrait = if which == "Card" then Cutscenes._test.getCardPortrait() else Cutscenes._test.getRevealPortrait()
+				local item = BrainrotData.ByTier.Mythic[1]
+				portrait:set(item)
+				frames(2)
+				local model = portrait.Model
+				t.check(model ~= nil and model.Parent == portrait.Viewport, "no figure in the picture")
+				if not model then
+					return
+				end
+				-- Every part of the figure is inside the camera's view.
+				local camera = portrait.Camera
+				local halfFov = math.rad(camera.FieldOfView / 2)
+				for _, part in model:GetDescendants() do
+					if part:IsA("BasePart") then
+						local local3 = camera.CFrame:PointToObjectSpace(part.Position)
+						local depth = -local3.Z
+						t.check(depth > 0, part.Name .. " is behind the picture's camera")
+						t.check(math.abs(local3.Y) / depth < math.tan(halfFov), part.Name .. " is cut off the picture")
+					end
+				end
+				-- And the camera sees the face (-Z side) of the figure.
+				local toCamera = (camera.CFrame.Position - model:GetPivot().Position).Unit
+				t.check(model:GetPivot().LookVector:Dot(toCamera) > 0.3, "the picture shows the back of the figure")
+			end)
+		end
+
+		t.it("keeps the card picture on screen", function()
+			local viewport = workspace.CurrentCamera.ViewportSize
+			local picture = Cutscenes._test.getCardPortrait().Viewport
+			local pMin, pMax = rectOf(picture)
+			t.check(pMin.X >= 0 and pMin.Y >= 0 and pMax.X <= viewport.X and pMax.Y <= viewport.Y, "card picture is off-screen")
+			t.check(pMax.Y - pMin.Y >= 48, "card picture is too small to see")
+		end)
+	end)
+
+	t.describe("map", function()
+		local MapClient = deps.MapClient
+
+		t.it("shows toasts on screen with readable text", function()
+			MapClient.showToast("SECRET FOUND! (3/3)", "Wishing Well: +20% luck for 120 seconds", Color3.fromRGB(255, 230, 120))
+			frames(30)
+			local toast = MapClient._test.getToast()
+			local viewport = workspace.CurrentCamera.ViewportSize
+			local tMin, tMax = rectOf(toast)
+			t.check(tMin.X >= 0 and tMin.Y >= 0 and tMax.X <= viewport.X and tMax.Y <= viewport.Y, "map toast is off-screen")
+			for _, label in toast:GetDescendants() do
+				if label:IsA("TextLabel") then
+					t.check(label.TextFits, "toast text cut off: " .. label.Text)
+				end
+			end
+		end)
+
+		t.it("animates the crystal and the secret orbs", function()
+			t.check(MapClient._test.spinCount() >= 4, "map decorations aren't animating")
+		end)
 	end)
 
 	t.describe("assets", function()

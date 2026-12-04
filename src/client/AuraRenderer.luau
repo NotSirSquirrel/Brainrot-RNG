@@ -20,8 +20,10 @@
 	jitters, Ohio Fog adds heavy smoke, Grimace Storm adds fast sparks,
 	Sigma Eclipse adds a dark core.
 
-	Optional 3D meme models: put a Model named after the Brainrot's Id in
-	ReplicatedStorage.BrainrotModels and it floats over the player's shoulder.
+	Companion: the equipped Brainrot's 3D figure (BrainrotFigure) floats
+	behind its owner, follows with a little lag, bobs, and turns to face the
+	camera so you can always see it. A Model in ReplicatedStorage.BrainrotModels
+	named after the Id replaces the built figure.
 
 	The local player's equipped tier also swaps the default Animate script's
 	idle / walk animations (see BrainrotData.TierAnimations).
@@ -34,6 +36,7 @@ local RunService = game:GetService("RunService")
 
 local BrainrotData = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("BrainrotData"))
 local UIKit = require(script.Parent.UIKit)
+local BrainrotFigure = require(script.Parent.BrainrotFigure)
 
 type Brainrot = BrainrotData.Brainrot
 type TierName = BrainrotData.TierName
@@ -48,6 +51,10 @@ local TEX_FIRE = "rbxasset://textures/particles/fire_main.dds"
 -- Roblox renders at most 31 Highlights per client; leave headroom for gameplay.
 local MAX_HIGHLIGHTS = 24
 local GOD_FX_RADIUS = 80
+
+-- Where the companion floats, relative to its owner's root (+Z is behind).
+local COMPANION_OFFSET = Vector3.new(2.6, 1.4, 4)
+local COMPANION_FOLLOW = 7 -- higher = snappier
 
 type Style = {
 	Rate: number,
@@ -84,6 +91,7 @@ type Aura = {
 	Highlight: Highlight?,
 	Light: PointLight?,
 	Model: Model?,
+	ModelCFrame: CFrame?,
 	Root: BasePart,
 	Time: number,
 }
@@ -435,22 +443,36 @@ local function buildAura(character: Model, item: Brainrot)
 		})
 	end
 
-	-- Optional 3D meme model floating over the shoulder.
-	local models = ReplicatedStorage:FindFirstChild("BrainrotModels")
-	local template = models and models:FindFirstChild(item.Id)
-	if template and template:IsA("Model") then
-		local model = template:Clone()
-		for _, part in model:GetDescendants() do
-			if part:IsA("BasePart") then
-				part.Anchored = true
-				part.CanCollide = false
-				part.CanQuery = false
-				part.CanTouch = false
-			end
-		end
-		model.Parent = folder
-		aura.Model = model
+	-- The Brainrot itself, floating behind its owner, with its name over it.
+	local model = BrainrotFigure.build(item)
+	local start = root.CFrame * CFrame.new(COMPANION_OFFSET)
+	model:PivotTo(start)
+	local anchor = model.PrimaryPart
+	if anchor then
+		local tier = BrainrotData.tierFor(item.Rarity)
+		local tag = make("BillboardGui", {
+			Name = "CompanionName",
+			Size = UDim2.fromOffset(200, 40),
+			StudsOffsetWorldSpace = Vector3.new(0, anchor.Size.Y * 0.5 + 1.6, 0),
+			MaxDistance = 45,
+			LightInfluence = 0,
+			Parent = anchor,
+		})
+		local label = make("TextLabel", {
+			BackgroundTransparency = 1,
+			Size = UDim2.fromScale(1, 1),
+			Font = UIKit.FONT_DISPLAY,
+			Text = item.Name,
+			TextScaled = true,
+			TextColor3 = tier.Color,
+			Parent = tag,
+		})
+		make("UITextSizeConstraint", { MaxTextSize = 20, Parent = label })
+		UIKit.textStroke(label, Color3.fromRGB(20, 16, 30), 2, 0)
 	end
+	model.Parent = folder
+	aura.Model = model
+	aura.ModelCFrame = start
 
 	if character == Players.LocalPlayer.Character then
 		applyAnimations(character, item)
@@ -564,9 +586,22 @@ local function step(dt: number)
 			end
 		end
 
-		if aura.Model then
-			local shoulder = rootCFrame * CFrame.new(2.6, 2.2 + math.sin(t * 2) * 0.3, 0.8)
-			aura.Model:PivotTo(shoulder * CFrame.Angles(0, math.sin(t * 0.8) * 0.4, 0))
+		local companion = aura.Model
+		local current = aura.ModelCFrame
+		if companion and current then
+			-- Trail behind the owner, bob, and turn to face the camera.
+			local target = (rootCFrame * CFrame.new(COMPANION_OFFSET)).Position + Vector3.new(0, math.sin(t * 2.2) * 0.35, 0)
+			local alpha = 1 - math.exp(-COMPANION_FOLLOW * dt)
+			local position = current.Position:Lerp(target, alpha)
+			if (position - target).Magnitude > 40 then
+				position = target -- teleported: don't fly across the map
+			end
+			local look = Vector3.new(cameraPosition.X - position.X, 0, cameraPosition.Z - position.Z)
+			-- The figure's face is its -Z side; lookAt points -Z at the camera.
+			local facing = if look.Magnitude > 0.1 then CFrame.lookAt(position, position + look.Unit) else CFrame.new(position)
+			local cframe = CFrame.new(position) * current.Rotation:Lerp(facing.Rotation, alpha)
+			aura.ModelCFrame = cframe
+			companion:PivotTo(cframe * CFrame.Angles(math.sin(t * 1.7) * 0.06, 0, math.sin(t * 1.3) * 0.08))
 		end
 
 		if STYLES[item.Tier].God then
@@ -616,6 +651,7 @@ AuraRenderer._test = {
 	getAura = function(character: Model): Aura?
 		return auras[character]
 	end,
+	COMPANION_OFFSET = COMPANION_OFFSET,
 	refresh = function(character: Model)
 		refreshCharacter(character)
 	end,

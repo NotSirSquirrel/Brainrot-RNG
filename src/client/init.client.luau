@@ -1,5 +1,5 @@
 --!strict
--- Client bootstrap: HUD, cutscenes, auras, announcements (+ Studio checks).
+-- Client bootstrap: HUD, cutscenes, auras + companions, map, announcements (+ Studio checks).
 
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
@@ -7,6 +7,7 @@ local RunService = game:GetService("RunService")
 local Announcer = require(script:WaitForChild("Announcer"))
 local AuraRenderer = require(script:WaitForChild("AuraRenderer"))
 local Cutscenes = require(script:WaitForChild("Cutscenes"))
+local MapClient = require(script:WaitForChild("MapClient"))
 local RollHUD = require(script:WaitForChild("RollHUD"))
 local Store = require(script:WaitForChild("Store"))
 local Tags = require(script:WaitForChild("Tags"))
@@ -19,6 +20,7 @@ Announcer.init(remotes)
 AuraRenderer.start()
 Store.init()
 Tags.start()
+MapClient.start(remotes)
 hud.OpenStore = function(passKey: string?)
 	Store.open(passKey)
 end
@@ -74,6 +76,9 @@ if RunService:IsStudio() then
 			AuraRenderer = AuraRenderer,
 			RollHUD = RollHUD,
 			Store = Store,
+			MapClient = MapClient,
+			BrainrotFigure = require(script:WaitForChild("BrainrotFigure")),
+			FigureStyle = require(Shared:WaitForChild("FigureStyle")),
 			UIKit = UIKit,
 			BrainrotData = require(Shared:WaitForChild("BrainrotData")),
 			ColorUtil = require(Shared:WaitForChild("ColorUtil")),

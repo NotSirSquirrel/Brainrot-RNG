@@ -25,6 +25,7 @@ local TestKit = require(Shared:WaitForChild("TestKit"))
 local Server = script.Parent
 local RollService = require(Server:WaitForChild("Services"):WaitForChild("RollService"))
 local GamepassService = require(Server:WaitForChild("Services"):WaitForChild("GamepassService"))
+local MapService = require(Server:WaitForChild("Services"):WaitForChild("MapService"))
 local RateLimit = require(Server:WaitForChild("Util"):WaitForChild("RateLimit"))
 
 local Tests = ServerStorage:WaitForChild("Tests")
@@ -44,8 +45,11 @@ local function runAll(player: Player): TestKit.Results
 		Presentation = require(Shared:WaitForChild("Presentation")),
 		ColorUtil = require(Shared:WaitForChild("ColorUtil")),
 		Gamepasses = require(Shared:WaitForChild("Gamepasses")),
+		MapLayout = require(Shared:WaitForChild("MapLayout")),
+		FigureStyle = require(Shared:WaitForChild("FigureStyle")),
 		RollService = RollService,
 		GamepassService = GamepassService,
+		MapService = MapService,
 		RateLimit = RateLimit,
 		ReplicatedStorage = ReplicatedStorage,
 		Player = player,

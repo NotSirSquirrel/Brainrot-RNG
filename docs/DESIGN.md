@@ -136,10 +136,27 @@ adds fast sparks, and **Sigma Eclipse** adds a dark core.
 
 Highlights are capped at 24 per client (the engine limit is 31).
 
-**3D meme models.** Put a Model named after the Brainrot's `Id` (e.g.
-`skibidi_toilet`) in `ReplicatedStorage.BrainrotModels`. It floats over the
-owner's shoulder. Author these with PBR `SurfaceAppearance` for realistic
-memes, or Neon / ForceField materials for the stylized god tiers.
+**Companion and pictures.** The equipped Brainrot floats behind its owner.
+It follows with a little lag, bobs, turns to face the camera, and has its name
+above it. When you roll one, a spinning 3D picture of it appears above the
+result card, and a bigger one appears in the star reveal.
+
+Every Brainrot has a built figure (`src/client/BrainrotFigure.luau`), styled by
+`src/shared/FigureStyle.luau`. The body shape, eyes, mouth and limbs come from a
+hash of its Id, so each one always looks the same. Rarer tiers get bigger bodies
+and accessories:
+
+| Tier | Accessories |
+| --- | --- |
+| Epic | Antennae |
+| Legendary | Crown, glow |
+| Mythic | Crown, glow, wings |
+| Transcendent | Halo, glow, wings, shimmering shell |
+
+For real art, put a Model named after the Id, for example `skibidi_toilet.rbxm`,
+in `assets/BrainrotModels`. It replaces the built figure everywhere.
+Author these with PBR `SurfaceAppearance` for realistic memes, or with Neon / ForceField
+materials for the stylized god tiers.
 
 **Animations.** `BrainrotData.TierAnimations` holds idle/walk ids per tier. On
 equip, the local player's `Animate` script values are swapped, and the defaults
@@ -147,14 +164,37 @@ come back when unequipped.
 
 ---
 
-## 4. Map (Next)
+## 4. Map (Hub built; bases and spawns next)
 
-### Main Hub
-A floating plaza: a central rolling pavilion, meme statues (Skibidi Toilet,
-Grimace, Gigachad) on ruined pillars, and floating islands linked by bridges.
-- **Easy Obby**: about 90 s of floating ruins. Reward: `addBuff(p, "ObbyEasy", "Additive", 0.3, 60)`.
-- **Hard Obby**: about 4 min of moving platforms and kill bricks. Reward: `addBuff(p, "ObbyHard", "Additive", 0.5, 60)`.
-- Completion is checked by the server: checkpoints touched in order within a minimum time, and the finish pad is distance-checked.
+### Main Hub (Built)
+A grass island. In the middle is a round stone plaza with the spawn, lamp posts and
+a spinning roll crystal. Stone paths lead out to each area, with trees in between.
+
+`src/shared/MapLayout.luau` holds the layout as data, and `MapService` builds it
+when the server starts. Because it is built by script, the map shows up when you
+press Play, not in edit mode.
+
+- **Easy Obby** (north): 9 wide platforms that rise gently, with a safe drop onto the grass.
+  The reward is +0.3 luck for 60 s.
+- **Hard Obby** (east): 13 small platforms and narrow beams over lava. Lava sends you
+  back to the start. The reward is +0.5 luck for 60 s.
+- Touch the start pad, then the CLAIM LUCK button at the end.
+  - The server pays only if you started the obby and took at least the minimum time a real run needs (6 s easy, 8 s hard).
+  - Then it teleports you back to the hub.
+
+### Secrets (Built)
+Each secret's orb gives +0.2 luck for 120 s. Your first find of each is announced, for example "SECRET FOUND! (2/3)".
+- **Hidden Cave** (west): a rock with a room inside. Glowing mushrooms mark the one
+  wall panel you can walk through.
+- **Sky Perch** (north-west): faint glass steps spiral up a rock pillar to a tiny island.
+- **Wishing Well** (south-east): jump in and you drop into a room under the map,
+  with a pad to get back up.
+
+### Checks
+- `tests/specs/MapLayout.spec.luau` checks every jump against the default character's jump.
+  It uses a 20% safety margin, so no jump is impossible.
+  It also checks that everything is on the island, that the spawn and paths are clear, and that the rewards match this section.
+- `tests/studio/MapService.spec.luau` checks that rewards go only to real runs.
 
 ### Base Zone (tycoon)
 - 8 plots around the hub. A player claims one on join, and it is released when they leave.
@@ -251,6 +291,6 @@ both sides.
 1. DataStore persistence with session locking and autosave (profiles are in memory today).
 2. Inventory UI (grid, filters, equip, auto-skip / auto-equip inputs, storage upgrade).
 3. Biome lighting presets on the client.
-4. Hub map, obbies, plots, steal system, pickups.
+4. Plots, steal system, pickups.
 5. Workshop UI and recipes.
 6. Asset pass: sound ids, animations, meme models.

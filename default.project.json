@@ -20,11 +20,11 @@
             0
           ],
           "Color": [
-            0.388,
-            0.373,
-            0.384
+            0.376,
+            0.659,
+            0.298
           ],
-          "Material": "Slate",
+          "Material": "Grass",
           "TopSurface": "Smooth",
           "BottomSurface": "Smooth"
         }
@@ -52,6 +52,9 @@
     "ReplicatedStorage": {
       "Shared": {
         "$path": "src/shared"
+      },
+      "BrainrotModels": {
+        "$path": "assets/BrainrotModels"
       }
     },
     "ServerScriptService": {

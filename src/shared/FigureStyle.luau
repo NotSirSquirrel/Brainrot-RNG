@@ -1,0 +1,98 @@
+--!strict
+--[[
+	FigureStyle
+	Decides what each Brainrot's 3D figure looks like: body shape, eyes,
+	mouth, limbs and tier accessories. Pure data, so it is the same on every
+	client and testable outside Roblox. The client builds the parts from it
+	(src/client/BrainrotFigure.luau).
+
+	Shape details come from a hash of the Id, so each Brainrot always looks
+	the same, and neighbours in the roster still look different. Accessories
+	come from the tier, so rarer Brainrots look rarer:
+	  Epic          antennae
+	  Legendary     crown, glow
+	  Mythic        crown, glow, wings
+	  Transcendent  halo, wings, glow, shimmering shell
+]]
+
+local BrainrotData = require(script.Parent.BrainrotData)
+
+type Brainrot = BrainrotData.Brainrot
+
+export type BodyShape = "Ball" | "Block" | "Pillar"
+export type MouthShape = "Smile" | "Grin" | "Shock"
+
+export type Style = {
+	Body: BodyShape,
+	Size: number, -- body width in studs
+	Color: Color3,
+	Accent: Color3, -- limbs, wings
+	Eyes: number, -- 1, 2 or 3
+	Mouth: MouthShape,
+	Legs: boolean,
+	Arms: boolean,
+	Antennae: boolean,
+	Crown: boolean,
+	Wings: boolean,
+	Halo: boolean,
+	Glow: boolean,
+	Shell: boolean,
+}
+
+local FigureStyle = {}
+
+FigureStyle.BODIES = { "Ball", "Block", "Pillar" } :: { BodyShape }
+FigureStyle.MOUTHS = { "Smile", "Grin", "Shock" } :: { MouthShape }
+
+-- Bigger figures for rarer tiers.
+FigureStyle.TIER_SIZE = {
+	Common = 2.2,
+	Uncommon = 2.4,
+	Epic = 2.6,
+	Legendary = 2.8,
+	Mythic = 3.0,
+	Transcendent = 3.2,
+} :: { [BrainrotData.TierName]: number }
+
+-- djb2, kept in 32 bits so it is identical everywhere.
+function FigureStyle.hash(text: string): number
+	local h = 5381
+	for i = 1, #text do
+		h = bit32.band(h * 33 + string.byte(text, i), 0xFFFFFFFF)
+	end
+	return h
+end
+
+local function pick<T>(list: { T }, h: number, salt: number): T
+	return list[(math.floor(h / salt) % #list) + 1]
+end
+
+local function darker(color: Color3, amount: number): Color3
+	return color:Lerp(Color3.new(0, 0, 0), amount)
+end
+
+function FigureStyle.forItem(item: Brainrot): Style
+	local h = FigureStyle.hash(item.Id)
+	local tier = item.Tier
+	local order = BrainrotData.tierFor(item.Rarity).Order
+	local eyeRoll = math.floor(h / 7) % 10
+	return {
+		Body = pick(FigureStyle.BODIES, h, 1),
+		Size = FigureStyle.TIER_SIZE[tier],
+		Color = item.StarColor,
+		Accent = darker(item.StarColor, 0.35),
+		-- Mostly two eyes; some cyclopes; Mythic and up can grow a third.
+		Eyes = if eyeRoll == 0 then 1 elseif order >= 5 and eyeRoll >= 7 then 3 else 2,
+		Mouth = pick(FigureStyle.MOUTHS, h, 11),
+		Legs = math.floor(h / 13) % 3 ~= 0,
+		Arms = math.floor(h / 17) % 2 == 0,
+		Antennae = tier == "Epic",
+		Crown = tier == "Legendary" or tier == "Mythic",
+		Wings = order >= 5,
+		Halo = tier == "Transcendent",
+		Glow = order >= 4,
+		Shell = tier == "Transcendent",
+	}
+end
+
+return FigureStyle
