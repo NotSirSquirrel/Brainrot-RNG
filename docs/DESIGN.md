@@ -141,12 +141,24 @@ It follows with a little lag, bobs, turns to face the camera, and has its name
 above it. When you roll one, a spinning 3D picture of it appears above the
 result card, and a bigger one appears in the star reveal.
 
-Every Brainrot has a built figure (`src/client/BrainrotFigure.luau`), styled by
-`src/shared/FigureStyle.luau`. The body shape, eyes, mouth and limbs come from a
-hash of its Id, so each one always looks the same. Rarer tiers get bigger bodies
-and accessories:
+Every Brainrot has a built meme creature (`src/client/BrainrotFigure.luau`).
+`src/shared/BrainrotLooks.luau` reads its name and picks what it is:
 
-| Tier | Accessories |
+- **Italian crew**: shark in three sneakers, wooden log with a bat, crocodile
+  bomber plane, tree with a monkey face, ninja coffee cup with katanas,
+  ballerina with a cup head, elephant-headed cactus, monkey in a banana peel.
+- **People**: big-headed noggin, chiselled chad, grey NPC (yellow noob).
+- **Creatures**: toilet with a head, purple blob (with a shake), ogre, frog,
+  pig in a suit, rat, dog, cat in a floppy hat, bear, dabbing gorilla, wolf.
+- **Things**: camera / speaker / TV / computer heads on suits, calculator,
+  slot machine, giant eyeball, living flame, ringed planet, a creature
+  holding up its glowing number (67, 9001, 404, π...), backrooms ghost.
+
+Names also add accessories (sunglasses, chef hat, headset, horns, gold chain,
+cap, top hat, mic, money). Colours come from the Brainrot's star colour.
+Rarer tiers get bigger, plus extras from `src/shared/FigureStyle.luau`:
+
+| Tier | Extras |
 | --- | --- |
 | Epic | Antennae |
 | Legendary | Crown, glow |
@@ -167,8 +179,12 @@ come back when unequipped.
 ## 4. Map (Hub built; bases and spawns next)
 
 ### Main Hub (Built)
-A grass island. In the middle is a round stone plaza with the spawn, lamp posts and
-a spinning roll crystal. Stone paths lead out to each area, with trees in between.
+A terrain island with a sandy beach and the ocean all round, rolling hills, a
+pond with a dock and lily pads, round and pine trees, and hundreds of flowers,
+bushes, rocks and mushrooms. In the middle is a round stone plaza with the
+spawn, lamp posts hung with bunting, benches, flower planters, stone arches
+over each path, and a spinning roll crystal. Future lighting with bloom, sun
+rays, soft clouds and warm colour grading (`src/server/Services/Landscape.luau`).
 
 `src/shared/MapLayout.luau` holds the layout as data, and `MapService` builds it
 when the server starts. Because it is built by script, the map shows up when you
@@ -190,7 +206,29 @@ Each secret's orb gives +0.2 luck for 120 s. Your first find of each is announce
 - **Wishing Well** (south-east): jump in and you drop into a room under the map,
   with a pad to get back up.
 
+### The Forge (Built)
+A small blacksmith's hut off the west path: stone floor, timber walls, a
+smoking chimney, glowing hearth, anvil and rack. **Smith Gronk** hammers
+away at the anvil (sparks fly). Talk to him (E) to open the Forge window.
+
+Melt down Brainrots you rolled to forge gauntlets of permanent luck. Paying
+spends your commonest Brainrots of each tier first, and never your last copy
+of the one you have equipped. You keep every gauntlet; wear one at a time.
+The worn gauntlet shows on your right hand.
+
+| Gauntlet | Luck | Cost |
+| --- | --- | --- |
+| Iron | +0.15 | 15 Common |
+| Gold | +0.3 | 30 Common + 8 Uncommon |
+| Sigma | +0.6 | 20 Uncommon + 3 Epic |
+| Rizz | +1.0 | 8 Epic + 1 Legendary |
+| Skibidi | +2.0 | 3 Legendary + 1 Mythic |
+
+Data in `src/shared/Forge.luau`, server in `ForgeService`, window in `src/client/ForgeUI.luau`.
+
 ### Checks
+- `tests/specs/Forge.spec.luau` checks prices and which Brainrots get spent.
+- `tests/studio/ForgeService.spec.luau` checks forging, wearing and bad requests in Studio.
 - `tests/specs/MapLayout.spec.luau` checks every jump against the default character's jump.
   It uses a 20% safety margin, so no jump is impossible.
   It also checks that everything is on the island, that the spawn and paths are clear, and that the rewards match this section.
@@ -213,7 +251,7 @@ Server-spawned pickups at random hub points, claimed on the server when touched 
 
 ---
 
-## 5. Crafting: The Rizzler's Workshop (Next)
+## 5. Crafting: The Rizzler's Workshop (Next; gauntlets now come from the Forge)
 
 An NPC with a ProximityPrompt that opens a recipe UI. Recipes consume duplicates
 through `RollService.consumeBrainrot` and cash.

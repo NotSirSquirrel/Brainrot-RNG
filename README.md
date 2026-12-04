@@ -8,8 +8,9 @@ Brainrot–style plots. 197 Brainrots from 1 in 2 to 1 in 999,999,999,999.
 - Float-based roll math: `src/shared/RNG.luau`
 - Game passes: `src/shared/Gamepasses.luau`
 - Map layout: `src/shared/MapLayout.luau`
-- Server: `src/server/` (RollService, BiomeService, GamepassService, MapService)
-- Client VFX / UI: `src/client/` (RollHUD, Cutscenes, AuraRenderer, BrainrotFigure, Portrait, MapClient, Announcer, Store, Tags)
+- Creature looks: `src/shared/BrainrotLooks.luau`; forge gauntlets: `src/shared/Forge.luau`
+- Server: `src/server/` (RollService, BiomeService, GamepassService, MapService, Landscape, ForgeService)
+- Client VFX / UI: `src/client/` (RollHUD, Cutscenes, AuraRenderer, BrainrotFigure, Portrait, MapClient, ForgeUI, Announcer, Store, Tags)
 
 ## Running
 
@@ -99,10 +100,10 @@ Ownership is checked on the server only. The server checks it on join, and again
 
 | Where | What | How to run |
 | --- | --- | --- |
-| GitHub Actions (every push) | Logic tests (roster, roll maths, timings, colours, map jumps, figure styles), selene lint, luau-lsp strict type check | Automatic; see the Actions tab |
+| GitHub Actions (every push) | Logic tests (roster, roll maths, timings, colours, map jumps and decorations, creature looks, forge prices), selene lint, luau-lsp strict type check | Automatic; see the Actions tab |
 | Your machine | Same logic tests | `rokit install`, then `lune run scripts/run-tests.luau` |
-| Studio, server | Remote handlers vs. hostile input, roll pacing, rate limits, inventory, auto-skip/equip, buffs, potions, every game pass perk and its gating, map built, obby rewards only for real runs, secrets | Automatic on Play; results in Output |
-| Studio, client | HUD layout and phone scaling, store layout and text fit, Quick Roll lock, name fit and contrast, star construction, every aura tier's layers, companion behind you facing the camera, roll pictures framed on screen, map toasts, god-tier post FX, cleanup | Automatic on Play; **Run all checks** in the DEV panel also plays a real cutscene |
+| Studio, server | Remote handlers vs. hostile input, roll pacing, rate limits, inventory, auto-skip/equip, buffs, potions, every game pass perk and its gating, map built, obby rewards only for real runs, secrets, forging and wearing gauntlets | Automatic on Play; results in Output |
+| Studio, client | HUD layout and phone scaling, store layout and text fit, Quick Roll lock, name fit and contrast, star construction, every aura tier's layers, every creature faces you, companion behind you facing the camera, roll pictures framed on screen, map toasts, forge window fits, god-tier post FX, cleanup | Automatic on Play; **Run all checks** in the DEV panel also plays a real cutscene |
 
 The DEV panel (left edge, Studio only) also previews every cutscene tier and
 steps through every Brainrot's aura on your character. Turn the automatic
