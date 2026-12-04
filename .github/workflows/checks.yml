@@ -58,6 +58,10 @@ jobs:
         if: always()
         run: rojo build default.project.json --output BrainrotRNG.rbxlx
 
+      - name: Check place file (ground, spawn, scripts)
+        if: always()
+        run: lune run scripts/check-place.luau BrainrotRNG.rbxlx
+
       - name: Upload place file
         if: always()
         uses: actions/upload-artifact@v4
