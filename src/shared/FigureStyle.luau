@@ -80,8 +80,10 @@ function FigureStyle.forItem(item: Brainrot): Style
 	local tier = item.Tier
 	local order = BrainrotData.tierFor(item.Rarity).Order
 	local eyeRoll = math.floor(h / 7) % 10
-	local body = BODIES[pick(#BODIES, h, 1)]
-	local mouth = MOUTHS[pick(#MOUTHS, h, 11)]
+	local bodyIndex = pick(#BODIES, h, 1)
+	local body: BodyShape = if bodyIndex == 1 then "Ball" elseif bodyIndex == 2 then "Block" else "Pillar"
+	local mouthIndex = pick(#MOUTHS, h, 11)
+	local mouth: MouthShape = if mouthIndex == 1 then "Smile" elseif mouthIndex == 2 then "Grin" else "Shock"
 	local size: number = TIER_SIZE[tier] or 2.2
 	local style: Style = {
 		Body = body,
