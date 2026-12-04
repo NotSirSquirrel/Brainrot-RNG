@@ -211,4 +211,87 @@ return function(t: any, deps: any)
 			end
 		end)
 	end)
+
+	t.describe("forge and landscape", function()
+		local function nearestOnPath(path: any, point: Vector3): number
+			local from, to = path.From, path.To
+			local along = (to - from).Unit
+			local d = point - from
+			local t0 = math.clamp(d:Dot(along), 0, (to - from).Magnitude)
+			local flat = point - (from + along * t0)
+			return Vector3.new(flat.X, 0, flat.Z).Magnitude
+		end
+
+		t.it("puts the forge beside the west path without blocking it", function()
+			local forge = MapLayout.FORGE
+			local frontZ = forge.Center.Z - forge.Size.Z / 2
+			t.check(insideIsland(forge.Center, 20), "forge is off the island")
+			for _, path in MapLayout.PATHS do
+				t.check(nearestOnPath(path, Vector3.new(forge.Center.X, 0, frontZ)) > path.Width / 2 + 2, "forge front is on a path")
+			end
+			t.check(frontZ - 3 < 20, "forge is too far from the path to find")
+			t.check(Vector3.new(forge.Center.X, 0, forge.Center.Z).Magnitude > MapLayout.PLAZA_RADIUS + forge.Size.X / 2, "forge overlaps the plaza")
+			for _, tree in MapLayout.TREES do
+				local dx = math.abs(tree.X - forge.Center.X) - forge.Size.X / 2
+				local dz = math.abs(tree.Z - forge.Center.Z) - forge.Size.Z / 2
+				t.check(math.max(dx, dz) > 6, "a tree grows into the forge")
+			end
+			-- Smith, anvil, hearth and rack are inside the hut; the smith is behind the anvil.
+			for name, spot in { Smith = forge.Smith, Anvil = forge.Anvil, Hearth = forge.Hearth, Rack = forge.Rack } do
+				t.check(math.abs(spot.X - forge.Center.X) < forge.Size.X / 2 - 1, name .. " is outside the forge (x)")
+				t.check(math.abs(spot.Z - forge.Center.Z) < forge.Size.Z / 2 - 1, name .. " is outside the forge (z)")
+			end
+			t.check(forge.Smith.Z > forge.Anvil.Z, "the smith should stand behind the anvil")
+		end)
+
+		t.it("keeps hills away from everything you walk to", function()
+			for _, hill in MapLayout.HILLS do
+				local c = hill.Center
+				t.check(math.abs(c.X) < MapLayout.GRASS_HALF and math.abs(c.Z) < MapLayout.GRASS_HALF, "a hill is off the island")
+				t.check(Vector3.new(c.X, 0, c.Z).Magnitude > MapLayout.PLAZA_RADIUS + hill.Radius + 20, "a hill is on the plaza")
+				for _, path in MapLayout.PATHS do
+					t.check(nearestOnPath(path, c) > hill.Radius + path.Width, "a hill covers a path")
+				end
+				for _, obby in MapLayout.Obbies do
+					local parts = { obby.Start, obby.Finish }
+					for _, p in obby.Platforms do
+						table.insert(parts, p)
+					end
+					for _, p in parts do
+						local flat = Vector3.new(p.Position.X - c.X, 0, p.Position.Z - c.Z)
+						t.check(flat.Magnitude > hill.Radius + 10, "a hill is in the way of " .. obby.Name)
+					end
+				end
+				for name, spot in { Cave = MapLayout.CAVE.Center, Perch = MapLayout.PERCH.Center, Well = MapLayout.WELL, Forge = MapLayout.FORGE.Center, Pond = MapLayout.POND.Center } do
+					local flat = Vector3.new(spot.X - c.X, 0, spot.Z - c.Z)
+					t.check(flat.Magnitude > hill.Radius + 20, "a hill is too close to the " .. name)
+				end
+			end
+		end)
+
+		t.it("keeps the pond clear of paths and trees", function()
+			local pond = MapLayout.POND
+			for _, path in MapLayout.PATHS do
+				t.check(nearestOnPath(path, pond.Center) > pond.Radius + path.Width, "the pond floods a path")
+			end
+			for _, tree in MapLayout.TREES do
+				t.check((Vector3.new(tree.X, 0, tree.Z) - pond.Center).Magnitude > pond.Radius + 6, "a tree is in the pond")
+			end
+		end)
+
+		t.it("scatters plenty of decorations, all in clear spots", function()
+			t.check(#MapLayout.DECOR >= 150, "only " .. #MapLayout.DECOR .. " decorations")
+			local kinds: { [string]: boolean } = {}
+			for _, decor in MapLayout.DECOR do
+				kinds[decor.Kind] = true
+				t.check(MapLayout.isClear(decor.Position, 0), "a decoration is somewhere it shouldn't be")
+				t.check(insideIsland(decor.Position, 20), "a decoration is off the island")
+			end
+			for _, kind in { "Flower", "Bush", "Rock", "Mushroom" } do
+				t.check(kinds[kind] == true, "no " .. kind .. " decorations")
+			end
+			t.check(not MapLayout.isClear(MapLayout.SPAWN, 0), "the spawn should be off limits")
+			t.check(not MapLayout.isClear(MapLayout.FORGE.Center, 0), "the forge should be off limits")
+		end)
+	end)
 end

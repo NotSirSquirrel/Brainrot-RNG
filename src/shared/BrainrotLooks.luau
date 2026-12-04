@@ -259,7 +259,7 @@ function BrainrotLooks.forItem(item: Brainrot): Look
 	if style.Crown and not table.find(accessories, "Crown") and #accessories < BrainrotLooks.MAX_ACCESSORIES then
 		table.insert(accessories, "Crown")
 	end
-	return {
+	local look: any = {
 		Kind = kind,
 		Variant = variant,
 		Primary = item.StarColor,
@@ -268,6 +268,7 @@ function BrainrotLooks.forItem(item: Brainrot): Look
 		Label = label,
 		Style = style,
 	}
+	return look
 end
 
 return BrainrotLooks

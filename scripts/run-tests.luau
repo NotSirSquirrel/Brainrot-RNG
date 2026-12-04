@@ -96,6 +96,7 @@ local deps = {
 	MapLayout = fakeRequire(shared.MapLayout),
 	FigureStyle = fakeRequire(shared.FigureStyle),
 	BrainrotLooks = fakeRequire(shared.BrainrotLooks),
+	Forge = fakeRequire(shared.Forge),
 }
 
 local results = TestKit.newResults()

@@ -31,7 +31,6 @@ local INK = Color3.fromRGB(24, 18, 30)
 local GOLD = Color3.fromHex("FFC83D")
 local PINK = Color3.fromRGB(255, 140, 170)
 local METAL = Color3.fromRGB(150, 156, 168)
-local WOOD = Color3.fromRGB(150, 104, 62)
 local SHOE = Color3.fromRGB(245, 245, 245)
 
 local SM = Enum.Material.SmoothPlastic
@@ -159,7 +158,10 @@ local function face(ctx: Ctx, c: Vector3, s: number, opts: FaceOptions?)
 	end
 	local eyeSize = (o.EyeSize or 0.34) * s
 	local look = (o.Look or 0) * eyeSize * 0.22
-	local eyeXs = if o.Eyes == 1 then { 0 } else { -0.24 * s, 0.24 * s }
+	local eyeXs: { number } = { -0.24 * s, 0.24 * s }
+	if o.Eyes == 1 then
+		eyeXs = { 0 }
+	end
 	for _, x in eyeXs do
 		local size = if o.Eyes == 1 then eyeSize * 1.5 else eyeSize
 		ball(ctx, "EyeWhite", size, at(x, 0.1 * s, size * 0.1), WHITE)
@@ -245,13 +247,27 @@ local function digits(ctx: Ctx, text: string, origin: CFrame, height: number, co
 			local function has(letter: string): boolean
 				return string.find(on, letter, 1, true) ~= nil
 			end
-			if has("a") then seg(0, half - t / 2, w, t) end
-			if has("g") then seg(0, 0, w, t) end
-			if has("d") then seg(0, -half + t / 2, w, t) end
-			if has("f") then seg(-w / 2 + t / 2, half / 2, t, half) end
-			if has("b") then seg(w / 2 - t / 2, half / 2, t, half) end
-			if has("e") then seg(-w / 2 + t / 2, -half / 2, t, half) end
-			if has("c") then seg(w / 2 - t / 2, -half / 2, t, half) end
+			if has("a") then
+				seg(0, half - t / 2, w, t)
+			end
+			if has("g") then
+				seg(0, 0, w, t)
+			end
+			if has("d") then
+				seg(0, -half + t / 2, w, t)
+			end
+			if has("f") then
+				seg(-w / 2 + t / 2, half / 2, t, half)
+			end
+			if has("b") then
+				seg(w / 2 - t / 2, half / 2, t, half)
+			end
+			if has("e") then
+				seg(-w / 2 + t / 2, -half / 2, t, half)
+			end
+			if has("c") then
+				seg(w / 2 - t / 2, -half / 2, t, half)
+			end
 		end
 	end
 end

@@ -24,7 +24,7 @@ return function(t: any, deps: any)
 	end)
 
 	t.it("gives the Italian crew their own creatures", function()
-		local expected = {
+		local expected: { [string]: string } = {
 			["Tralalero Tralala"] = "Shark",
 			["Tung Tung Tung Sahur"] = "Log",
 			["Bombardino Crocodilo"] = "CrocPlane",

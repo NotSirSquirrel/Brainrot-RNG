@@ -39,13 +39,14 @@ return function(t: any, deps: any)
 				t.eq(orbs and #orbs:GetChildren() or 0, #MapLayout.Secrets, "secret orbs")
 			end)
 
-			t.it("anchors every map part and only the fake wall, lava, water and orbs let you through", function()
+			t.it("anchors every map part and only the fake wall, lava, water, orbs and decorations let you through", function()
 				local passable = { WallEastFake = true, Lava = true, Water = true, WellSensor = true, Crystal = true, Mushroom = true, CaveGlow = true, RoomGlow = true }
 				for _, instance in MapService.getFolder():GetDescendants() do
 					if instance:IsA("BasePart") then
 						t.check(instance.Anchored, instance:GetFullName() .. " is not anchored")
 						local isOrb = instance.Parent and instance.Parent.Name == "SecretOrbs"
-						if not instance.CanCollide and not passable[instance.Name] and not isOrb then
+						local isDecor = instance:GetAttribute("Decor") == true
+						if not instance.CanCollide and not passable[instance.Name] and not isOrb and not isDecor then
 							t.check(false, instance:GetFullName() .. " has no collision")
 						end
 					end

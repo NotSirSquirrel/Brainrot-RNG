@@ -1,0 +1,494 @@
+--!strict
+--[[
+	ForgeUI
+	The blacksmith's window, opened by talking to Smith Gronk at the Forge.
+	One row per gauntlet: its colour, luck, price in Brainrots (green when you
+	have enough), and a Forge / Wear / Worn button. The server decides
+	everything (ForgeAction / ForgeSync); this only shows it.
+
+	Also animates the smith: he hammers the anvil and sparks fly.
+]]
+
+local Players = game:GetService("Players")
+local ProximityPromptService = game:GetService("ProximityPromptService")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local RunService = game:GetService("RunService")
+
+local Forge = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("Forge"))
+local UIKit = require(script.Parent.UIKit)
+
+local make = UIKit.make
+local INK = Color3.fromRGB(14, 8, 30)
+local WHITE = Color3.new(1, 1, 1)
+local EMBER = Color3.fromRGB(255, 140, 60)
+local OK_COLOR = Color3.fromHex("5CFF9D")
+local SHORT_COLOR = Color3.fromRGB(255, 110, 110)
+
+local PANEL_SIZE = Vector2.new(560, 452)
+local ROW_HEIGHT = 66
+
+type Row = {
+	Gauntlet: Forge.Gauntlet,
+	Frame: any,
+	Cost: TextLabel,
+	Button: TextButton,
+	ButtonGradient: UIGradient,
+	Stroke: UIStroke,
+}
+
+local ForgeUI = {}
+
+local gui: any
+local dim: any
+local panel: any
+local panelScale: UIScale
+local toast: any
+local rows: { [string]: Row } = {}
+local isOpen = false
+local owned: { [string]: boolean } = {}
+local equipped: string? = nil
+local inventory: { [string]: number } = {}
+local equippedBrainrot: string? = nil
+local actionRemote: RemoteEvent? = nil
+
+ForgeUI.fitScale = 1
+
+local function send(action: string, key: string?)
+	if actionRemote then
+		actionRemote:FireServer(action, key)
+	end
+end
+
+local function showToast(text: string, color: Color3)
+	toast.Text = text
+	toast.TextColor3 = color
+	toast.TextTransparency = 0
+	task.delay(2.6, function()
+		if toast.Text == text then
+			UIKit.tween(toast, 0.5, { TextTransparency = 1 })
+		end
+	end)
+end
+
+local function setButton(row: Row, text: string, color: Color3, active: boolean)
+	row.Button.Text = text
+	row.ButtonGradient.Color = ColorSequence.new(UIKit.lighten(color, 0.2), UIKit.darken(color, 0.25))
+	row.Button.AutoButtonColor = active
+end
+
+local function render()
+	local counts = Forge.countByTier(inventory, equippedBrainrot)
+	for key, row in rows do
+		local gauntlet = row.Gauntlet
+		-- Price, each tier green or red depending on what you have.
+		local parts = {}
+		for _, tier in Forge.TIER_ORDER do
+			local need = gauntlet.Cost[tier]
+			if need then
+				local have = counts[tier] or 0
+				local color = if have >= need then OK_COLOR else SHORT_COLOR
+				table.insert(parts, string.format('<font color="#%s">%d/%d %s</font>', color:ToHex(), math.min(have, need), need, tier))
+			end
+		end
+		row.Cost.Text = table.concat(parts, "  ")
+		if equipped == key then
+			setButton(row, "WORN", OK_COLOR, true)
+			row.Stroke.Color = OK_COLOR
+		elseif owned[key] then
+			setButton(row, "WEAR", gauntlet.Color, true)
+			row.Stroke.Color = gauntlet.Color
+		elseif Forge.canAfford(inventory, gauntlet.Cost, equippedBrainrot) then
+			setButton(row, "FORGE", EMBER, true)
+			row.Stroke.Color = EMBER
+		else
+			setButton(row, "FORGE", Color3.fromRGB(80, 76, 104), false)
+			row.Stroke.Color = Color3.fromRGB(70, 66, 96)
+		end
+	end
+end
+
+local function buildRow(parent: Instance, gauntlet: Forge.Gauntlet)
+	local frame = make("Frame", {
+		Name = gauntlet.Key,
+		LayoutOrder = gauntlet.Order,
+		Size = UDim2.new(1, 0, 0, ROW_HEIGHT),
+		BackgroundColor3 = WHITE,
+		ZIndex = 3,
+		Parent = parent,
+	})
+	UIKit.corner(frame, UDim.new(0, 12))
+	UIKit.gradient(frame, Color3.fromRGB(46, 38, 70), Color3.fromRGB(26, 20, 42), 90)
+	local stroke = UIKit.stroke(frame, gauntlet.Color, 2, 0.15)
+
+	-- Gauntlet icon: a chunky glove shape in its metal colour.
+	local icon = make("Frame", {
+		Name = "Icon",
+		Position = UDim2.fromOffset(10, 9),
+		Size = UDim2.fromOffset(48, 48),
+		BackgroundColor3 = WHITE,
+		ZIndex = 4,
+		Parent = frame,
+	})
+	UIKit.corner(icon, UDim.new(0, 10))
+	UIKit.gradient(icon, UIKit.lighten(gauntlet.Color, 0.35), UIKit.darken(gauntlet.Color, 0.3), 90)
+	UIKit.stroke(icon, INK, 2, 0.2)
+	local gem = make("Frame", {
+		AnchorPoint = Vector2.new(0.5, 0.5),
+		Position = UDim2.fromScale(0.5, 0.55),
+		Size = UDim2.fromOffset(14, 14),
+		BackgroundColor3 = UIKit.lighten(gauntlet.Color, 0.6),
+		Rotation = 45,
+		ZIndex = 5,
+		Parent = icon,
+	})
+	UIKit.stroke(gem, INK, 1.5, 0.3)
+
+	local name = make("TextLabel", {
+		Name = "GauntletName",
+		BackgroundTransparency = 1,
+		Position = UDim2.fromOffset(70, 8),
+		Size = UDim2.new(1, -200, 0, 26),
+		Font = UIKit.FONT_DISPLAY,
+		Text = gauntlet.Name .. "  +" .. tostring(gauntlet.Luck) .. " luck",
+		TextSize = 22,
+		TextXAlignment = Enum.TextXAlignment.Left,
+		TextColor3 = WHITE,
+		ZIndex = 4,
+		Parent = frame,
+	})
+	UIKit.gradient(name, UIKit.lighten(gauntlet.Color, 0.6), gauntlet.Color, 90)
+	UIKit.textStroke(name, INK, 2, 0)
+	make("UITextSizeConstraint", { MaxTextSize = 22, Parent = name })
+	name.TextScaled = true
+
+	local cost = make("TextLabel", {
+		Name = "Cost",
+		BackgroundTransparency = 1,
+		Position = UDim2.fromOffset(70, 36),
+		Size = UDim2.new(1, -200, 0, 20),
+		Font = UIKit.FONT_BODY,
+		RichText = true,
+		Text = "",
+		TextSize = 14,
+		TextXAlignment = Enum.TextXAlignment.Left,
+		TextColor3 = WHITE,
+		ZIndex = 4,
+		Parent = frame,
+	})
+	make("UITextSizeConstraint", { MaxTextSize = 14, Parent = cost })
+	cost.TextScaled = true
+
+	local button = make("TextButton", {
+		Name = "Action",
+		AnchorPoint = Vector2.new(1, 0.5),
+		Position = UDim2.new(1, -12, 0.5, 0),
+		Size = UDim2.fromOffset(110, 42),
+		BackgroundColor3 = WHITE,
+		Font = UIKit.FONT_DISPLAY,
+		Text = "",
+		TextSize = 20,
+		TextColor3 = WHITE,
+		ZIndex = 5,
+		Parent = frame,
+	})
+	UIKit.corner(button, UDim.new(0, 10))
+	UIKit.textStroke(button, INK, 1.5, 0.2)
+	local buttonGradient = UIKit.gradient(button, WHITE, WHITE, 90)
+	UIKit.pressable(button, make("UIScale", { Parent = button }))
+
+	local row: Row = {
+		Gauntlet = gauntlet,
+		Frame = frame,
+		Cost = cost,
+		Button = button,
+		ButtonGradient = buttonGradient,
+		Stroke = stroke,
+	}
+	rows[gauntlet.Key] = row
+
+	button.Activated:Connect(function()
+		if equipped == gauntlet.Key then
+			send("Unequip")
+		elseif owned[gauntlet.Key] then
+			send("Equip", gauntlet.Key)
+		elseif Forge.canAfford(inventory, gauntlet.Cost, equippedBrainrot) then
+			send("Forge", gauntlet.Key)
+		else
+			showToast("Roll more Brainrots: " .. Forge.costText(gauntlet.Cost), SHORT_COLOR)
+		end
+	end)
+end
+
+local function build()
+	gui = make("ScreenGui", {
+		Name = "ForgeWindow",
+		ResetOnSpawn = false,
+		IgnoreGuiInset = true,
+		ZIndexBehavior = Enum.ZIndexBehavior.Sibling,
+		DisplayOrder = 40,
+		Enabled = false,
+		Parent = Players.LocalPlayer:WaitForChild("PlayerGui"),
+	})
+	dim = make("TextButton", {
+		Name = "Dim",
+		Size = UDim2.fromScale(1, 1),
+		BackgroundColor3 = Color3.new(0, 0, 0),
+		BackgroundTransparency = 1,
+		AutoButtonColor = false,
+		Text = "",
+		Parent = gui,
+	})
+	dim.Activated:Connect(function()
+		ForgeUI.close()
+	end)
+
+	local holder, surface = UIKit.card(gui, UDim2.fromOffset(PANEL_SIZE.X, PANEL_SIZE.Y), UDim2.fromScale(0.5, 0.5))
+	holder.ZIndex = 5
+	panel = holder
+	panelScale = holder.Scale
+	surface.BackgroundColor3 = WHITE
+	UIKit.gradient(surface, Color3.fromRGB(54, 32, 26), Color3.fromRGB(22, 12, 14), 90)
+	UIKit.stroke(surface, EMBER, 2.5, 0.1)
+
+	local title = make("TextLabel", {
+		BackgroundTransparency = 1,
+		Position = UDim2.fromOffset(22, 12),
+		Size = UDim2.new(1, -90, 0, 36),
+		Font = UIKit.FONT_DISPLAY,
+		Text = "THE FORGE",
+		TextSize = 34,
+		TextXAlignment = Enum.TextXAlignment.Left,
+		TextColor3 = WHITE,
+		ZIndex = 4,
+		Parent = surface,
+	})
+	local titleGradient = UIKit.gradient(title, Color3.fromHex("FFE08A"), Color3.fromHex("FF5A1F"), 90)
+	UIKit.textStroke(title, INK, 3, 0)
+	UIKit.flowGradient(titleGradient, 0.5)
+	make("TextLabel", {
+		BackgroundTransparency = 1,
+		Position = UDim2.fromOffset(22, 48),
+		Size = UDim2.new(1, -44, 0, 18),
+		Font = UIKit.FONT_BODY,
+		Text = "\"Bring me Brainrots, I'll melt 'em into luck.\" Spends your commonest first.",
+		TextSize = 13,
+		TextXAlignment = Enum.TextXAlignment.Left,
+		TextColor3 = Color3.fromRGB(240, 210, 190),
+		ZIndex = 4,
+		Parent = surface,
+	})
+
+	local close = make("TextButton", {
+		Name = "Close",
+		AnchorPoint = Vector2.new(1, 0),
+		Position = UDim2.new(1, -14, 0, 12),
+		Size = UDim2.fromOffset(40, 40),
+		BackgroundColor3 = Color3.fromHex("FF5A5A"),
+		Font = UIKit.FONT_DISPLAY,
+		Text = "X",
+		TextSize = 22,
+		TextColor3 = WHITE,
+		ZIndex = 6,
+		Parent = surface,
+	})
+	UIKit.round(close)
+	UIKit.stroke(close, INK, 2, 0.2)
+	UIKit.pressable(close, make("UIScale", { Parent = close }))
+	close.Activated:Connect(function()
+		ForgeUI.close()
+	end)
+
+	local list = make("Frame", {
+		Name = "List",
+		BackgroundTransparency = 1,
+		Position = UDim2.fromOffset(18, 78),
+		Size = UDim2.new(1, -36, 1, -92),
+		ZIndex = 3,
+		Parent = surface,
+	})
+	make("UIListLayout", {
+		Padding = UDim.new(0, 8),
+		SortOrder = Enum.SortOrder.LayoutOrder,
+		Parent = list,
+	})
+	for _, gauntlet in Forge.GAUNTLETS do
+		buildRow(list, gauntlet)
+	end
+
+	toast = make("TextLabel", {
+		AnchorPoint = Vector2.new(0.5, 0),
+		Position = UDim2.new(0.5, 0, 1, 10),
+		Size = UDim2.new(1, 0, 0, 30),
+		BackgroundTransparency = 1,
+		Font = UIKit.FONT_DISPLAY,
+		Text = "",
+		TextSize = 22,
+		TextColor3 = WHITE,
+		TextTransparency = 1,
+		ZIndex = 8,
+		Parent = holder,
+	})
+	UIKit.textStroke(toast, INK, 2, 0)
+
+	local function rescale()
+		local viewport = workspace.CurrentCamera.ViewportSize
+		ForgeUI.fitScale = math.min(1, (viewport.X - 24) / PANEL_SIZE.X, (viewport.Y - 60) / PANEL_SIZE.Y)
+		if isOpen then
+			panelScale.Scale = ForgeUI.fitScale
+		end
+	end
+	workspace.CurrentCamera:GetPropertyChangedSignal("ViewportSize"):Connect(rescale)
+	rescale()
+	render()
+end
+
+function ForgeUI.open()
+	if not gui then
+		return
+	end
+	isOpen = true
+	gui.Enabled = true
+	render()
+	dim.BackgroundTransparency = 1
+	UIKit.tween(dim, 0.25, { BackgroundTransparency = 0.45 })
+	panelScale.Scale = ForgeUI.fitScale * 0.8
+	UIKit.tween(panelScale, 0.4, { Scale = ForgeUI.fitScale }, Enum.EasingStyle.Back)
+end
+
+function ForgeUI.close()
+	if not isOpen then
+		return
+	end
+	isOpen = false
+	UIKit.tween(dim, 0.2, { BackgroundTransparency = 1 })
+	UIKit.tween(panelScale, 0.2, { Scale = ForgeUI.fitScale * 0.85 }, Enum.EasingStyle.Quad, Enum.EasingDirection.In)
+	task.delay(0.2, function()
+		if not isOpen then
+			gui.Enabled = false
+		end
+	end)
+end
+
+function ForgeUI.isOpen(): boolean
+	return isOpen
+end
+
+-- Called with every StateSync: the inventory decides what you can afford.
+function ForgeUI.applyState(state: any)
+	if type(state) ~= "table" then
+		return
+	end
+	if type(state.Inventory) == "table" then
+		inventory = state.Inventory
+	end
+	equippedBrainrot = if type(state.Equipped) == "string" then state.Equipped else nil
+	if gui then
+		render()
+	end
+end
+
+---------------------------------------------------------------------------
+-- The smith hammers away; sparks fly from the anvil on each strike.
+---------------------------------------------------------------------------
+
+local function animateSmith()
+	local map = workspace:WaitForChild("Map", 30)
+	local forge = map and map:WaitForChild("Forge", 30)
+	local smith = forge and forge:WaitForChild("Smith", 30)
+	local arm = smith and smith:WaitForChild("HammerArm", 10)
+	local hot = forge and forge:FindFirstChild("HotIron")
+	if not (arm and arm:IsA("Model")) then
+		return
+	end
+	local shoulder = arm:GetAttribute("Shoulder")
+	if typeof(shoulder) ~= "Vector3" then
+		return
+	end
+	local pivot = CFrame.new(shoulder)
+	local rest: { [BasePart]: CFrame } = {}
+	for _, p in arm:GetChildren() do
+		if p:IsA("BasePart") then
+			rest[p] = pivot:ToObjectSpace(p.CFrame)
+		end
+	end
+	local sparks: ParticleEmitter? = nil
+	if hot and hot:IsA("BasePart") then
+		local emitter = Instance.new("ParticleEmitter")
+		emitter.Color = ColorSequence.new(Color3.fromRGB(255, 230, 120), Color3.fromRGB(255, 100, 30))
+		emitter.LightEmission = 1
+		emitter.Size = NumberSequence.new(0.18, 0)
+		emitter.Lifetime = NumberRange.new(0.25, 0.6)
+		emitter.Speed = NumberRange.new(10, 18)
+		emitter.SpreadAngle = Vector2.new(70, 70)
+		emitter.Acceleration = Vector3.new(0, -40, 0)
+		emitter.Rate = 0
+		emitter.Parent = hot
+		sparks = emitter
+	end
+	local t = 0
+	local struck = false
+	RunService.RenderStepped:Connect(function(dt: number)
+		t += dt
+		-- Lift slowly, strike fast: one blow every 1.4 seconds.
+		local phase = (t % 1.4) / 1.4
+		local lift = if phase < 0.8 then phase / 0.8 else 1 - (phase - 0.8) / 0.2
+		local angle = -0.2 + lift * 1.7
+		local swing = pivot * CFrame.Angles(angle, 0, 0)
+		for p, offset in rest do
+			p.CFrame = swing * offset
+		end
+		if phase > 0.97 and not struck then
+			struck = true
+			if sparks then
+				sparks:Emit(14)
+			end
+		elseif phase < 0.5 then
+			struck = false
+		end
+	end)
+end
+
+function ForgeUI.start(remotes: Folder)
+	build()
+	task.spawn(function()
+		actionRemote = remotes:WaitForChild("ForgeAction") :: RemoteEvent
+		local sync = remotes:WaitForChild("ForgeSync") :: RemoteEvent
+		sync.OnClientEvent:Connect(function(data: any)
+			if type(data) ~= "table" then
+				return
+			end
+			owned = {}
+			if type(data.Owned) == "table" then
+				for _, key in data.Owned do
+					if type(key) == "string" then
+						owned[key] = true
+					end
+				end
+			end
+			equipped = if type(data.Equipped) == "string" then data.Equipped else nil
+			if type(data.Message) == "string" then
+				showToast(data.Message, if data.Ok then OK_COLOR else SHORT_COLOR)
+			end
+			render()
+		end)
+		send("Sync")
+	end)
+	ProximityPromptService.PromptTriggered:Connect(function(prompt: ProximityPrompt)
+		if prompt.Name == "ForgePrompt" then
+			ForgeUI.open()
+		end
+	end)
+	task.spawn(animateSmith)
+end
+
+-- Exposed for the Studio visual checks.
+ForgeUI._test = {
+	getPanel = function()
+		return panel
+	end,
+	getRows = function(): { [string]: Row }
+		return rows
+	end,
+}
+
+return ForgeUI

@@ -117,7 +117,7 @@ MapLayout.BASES_SIGN = Vector3.new(0, 0, 70)
 MapLayout.TREES = {
 	Vector3.new(-52, 0, -48),
 	Vector3.new(-64, 0, -22),
-	Vector3.new(-48, 0, 30),
+	Vector3.new(-40, 0, 50),
 	Vector3.new(-70, 0, 52),
 	Vector3.new(-30, 0, 66),
 	Vector3.new(30, 0, 82),
@@ -286,6 +286,143 @@ MapLayout.Secrets = {
 		Orb = MapLayout.UNDER_ROOM + Vector3.new(0, 4, -8),
 	},
 } :: { Secret }
+
+---------------------------------------------------------------------------
+-- The Forge: a small blacksmith's workshop off the west path
+---------------------------------------------------------------------------
+
+-- Open-fronted hut facing the path (north, -Z). The smith stands behind the
+-- anvil; the hearth glows in the back corner.
+MapLayout.FORGE = {
+	Center = Vector3.new(-62, 0, 22),
+	Size = Vector3.new(20, 11, 14), -- footprint X, wall height, footprint Z
+	Smith = Vector3.new(-62, 0, 24.5),
+	Anvil = Vector3.new(-62, 0, 21),
+	Hearth = Vector3.new(-69, 0, 26),
+	Rack = Vector3.new(-55, 0, 27),
+}
+
+---------------------------------------------------------------------------
+-- Landscape: island terrain, hills, pond and scattered decorations
+---------------------------------------------------------------------------
+
+MapLayout.GRASS_HALF = 232 -- grass terrain, top at y = 0
+MapLayout.SAND_HALF = 252 -- beach rim, a little lower
+MapLayout.WATER_HALF = 640 -- ocean all around
+
+-- Grassy hills, kept away from everything you walk to.
+MapLayout.HILLS = {
+	{ Center = Vector3.new(170, 0, -150), Radius = 46 },
+	{ Center = Vector3.new(-180, 0, -165), Radius = 44 },
+	{ Center = Vector3.new(175, 0, 150), Radius = 50 },
+	{ Center = Vector3.new(-185, 0, 140), Radius = 40 },
+	{ Center = Vector3.new(95, 0, -200), Radius = 34 },
+	{ Center = Vector3.new(-40, 0, 205), Radius = 36 },
+} :: { { Center: Vector3, Radius: number } }
+MapLayout.HILL_RISE = 0.4 -- a hill shows this fraction of its radius above ground
+
+MapLayout.POND = { Center = Vector3.new(-40, 0, 110), Radius = 14 }
+
+-- Places nothing should be scattered on (flat circles round each feature).
+local function zones(): { { Center: Vector3, Radius: number } }
+	local list: { { Center: Vector3, Radius: number } } = {}
+	local function add(center: Vector3, radius: number)
+		table.insert(list, { Center = Vector3.new(center.X, 0, center.Z), Radius = radius })
+	end
+	add(Vector3.zero, MapLayout.PLAZA_RADIUS + 6)
+	for _, path in MapLayout.PATHS do
+		local length = (path.To - path.From).Magnitude
+		local steps = math.ceil(length / 4)
+		for i = 0, steps do
+			add(path.From:Lerp(path.To, i / steps), path.Width / 2 + 3)
+		end
+	end
+	for _, obby in MapLayout.Obbies do
+		add(obby.Start.Position, 10)
+		for _, platform in obby.Platforms do
+			add(platform.Position, 8)
+		end
+		add(obby.Finish.Position, 12)
+		if obby.Lava then
+			local lava = obby.Lava
+			local fromX = lava.Position.X - lava.Size.X / 2
+			local steps = math.ceil(lava.Size.X / 6)
+			for i = 0, steps do
+				add(Vector3.new(fromX + i * 6, 0, lava.Position.Z), lava.Size.Z / 2 + 4)
+			end
+		end
+	end
+	local forge = MapLayout.FORGE
+	add(forge.Center, math.max(forge.Size.X, forge.Size.Z) / 2 + 8)
+	add(MapLayout.CAVE.Center, MapLayout.CAVE.Inner.X / 2 + MapLayout.CAVE.Wall + 8)
+	add(MapLayout.PERCH.Center, MapLayout.PERCH.StepRadius + 6)
+	add(MapLayout.WELL, MapLayout.WELL_RADIUS + 6)
+	add(MapLayout.POND.Center, MapLayout.POND.Radius + 5)
+	add(MapLayout.BASES_SIGN, 8)
+	for _, tree in MapLayout.TREES do
+		add(tree, 6)
+	end
+	for _, hill in MapLayout.HILLS do
+		add(hill.Center, hill.Radius + 2)
+	end
+	return list
+end
+MapLayout.ZONES = zones()
+
+-- True if a spot on the ground is free for a decoration.
+function MapLayout.isClear(position: Vector3, margin: number): boolean
+	local flat = Vector3.new(position.X, 0, position.Z)
+	if math.abs(flat.X) > MapLayout.GRASS_HALF - 12 or math.abs(flat.Z) > MapLayout.GRASS_HALF - 12 then
+		return false
+	end
+	for _, zone in MapLayout.ZONES do
+		if (flat - zone.Center).Magnitude < zone.Radius + margin then
+			return false
+		end
+	end
+	return true
+end
+
+export type DecorKind = "Flower" | "Bush" | "Rock" | "Mushroom"
+export type Decor = { Kind: DecorKind, Position: Vector3, Seed: number }
+
+-- Flowers, bushes, rocks and mushrooms, scattered the same way every time.
+local function scatter(): { Decor }
+	local list: { Decor } = {}
+	local state = 20240611
+	local function nextRandom(): number
+		state = (state * 1103515245 + 12345) % 2147483648
+		return state / 2147483648
+	end
+	local attempts = 0
+	while #list < 260 and attempts < 4000 do
+		attempts += 1
+		local x = (nextRandom() * 2 - 1) * (MapLayout.GRASS_HALF - 14)
+		local z = (nextRandom() * 2 - 1) * (MapLayout.GRASS_HALF - 14)
+		local roll = nextRandom()
+		local kind: DecorKind = "Flower"
+		if roll > 0.9 then
+			kind = "Rock"
+		elseif roll > 0.75 then
+			kind = "Bush"
+		elseif roll > 0.68 then
+			kind = "Mushroom"
+		end
+		local position = Vector3.new(x, 0, z)
+		local spaced = true
+		for _, other in list do
+			if (other.Position - position).Magnitude < 5 then
+				spaced = false
+				break
+			end
+		end
+		if spaced and MapLayout.isClear(position, 1) then
+			table.insert(list, { Kind = kind, Position = position, Seed = math.floor(nextRandom() * 1000) })
+		end
+	end
+	return list
+end
+MapLayout.DECOR = scatter()
 
 MapLayout.ObbyByKey = {} :: { [string]: Obby }
 for _, obby in MapLayout.Obbies do

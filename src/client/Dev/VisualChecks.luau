@@ -12,7 +12,9 @@
 	  - auras clean up fully when unequipped
 	  - every Brainrot has a 3D figure; the equipped one floats behind its
 	    owner facing the camera; the roll pictures frame it on screen
+	  - every creature kind has a builder and faces the viewer
 	  - map toasts fit on screen and the map's decorations animate
+	  - the Forge window fits on screen with every gauntlet row readable
 	  - (full run only) a real Star4 cutscene plays in its time budget and
 	    leaves the screen clean afterwards
 ]]
@@ -385,6 +387,30 @@ return function(t: any, deps: any)
 			t.check(#problems == 0, table.concat(problems, ", "))
 		end)
 
+		t.it("has a creature builder for every kind, with the face toward the viewer", function()
+			local BrainrotLooks = deps.BrainrotLooks
+			for _, kind in BrainrotLooks.KINDS do
+				t.check(BrainrotFigure.Builders[kind] ~= nil, "no builder for " .. kind)
+			end
+			local backwards = {}
+			for _, item in BrainrotData.List do
+				local model = BrainrotFigure.build(item)
+				local pivot = model:GetPivot()
+				local sum, count = 0, 0
+				for _, part in model:GetDescendants() do
+					if part:IsA("BasePart") and part.Name == "Pupil" then
+						sum += pivot:PointToObjectSpace(part.Position).Z
+						count += 1
+					end
+				end
+				if count > 0 and sum / count > 0 then
+					table.insert(backwards, item.Id)
+				end
+				model:Destroy()
+			end
+			t.check(#backwards == 0, "faces on the back: " .. table.concat(backwards, ", "))
+		end)
+
 		for _, which in { "Card", "Reveal" } do
 			t.it("frames the Brainrot in the " .. string.lower(which) .. " picture", function()
 				local portrait = if which == "Card" then Cutscenes._test.getCardPortrait() else Cutscenes._test.getRevealPortrait()
@@ -441,6 +467,38 @@ return function(t: any, deps: any)
 
 		t.it("animates the crystal and the secret orbs", function()
 			t.check(MapClient._test.spinCount() >= 4, "map decorations aren't animating")
+		end)
+	end)
+
+	t.describe("forge window", function()
+		local ForgeUI = deps.ForgeUI
+
+		t.it("opens on screen with every gauntlet row inside the panel", function()
+			ForgeUI.open()
+			frames(40)
+			local viewport = workspace.CurrentCamera.ViewportSize
+			local panel = ForgeUI._test.getPanel()
+			local pMin, pMax = rectOf(panel)
+			t.check(
+				pMin.X >= 0 and pMin.Y >= 0 and pMax.X <= viewport.X and pMax.Y <= viewport.Y,
+				string.format("forge panel is off-screen in a %dx%d window", viewport.X, viewport.Y)
+			)
+			for key, row in ForgeUI._test.getRows() do
+				local rMin, rMax = rectOf(row.Frame)
+				t.check(rMin.X >= pMin.X and rMin.Y >= pMin.Y and rMax.X <= pMax.X and rMax.Y <= pMax.Y, key .. " row spills out of the forge panel")
+				t.check(row.Button.TextFits, key .. " button text cut off")
+				for _, label in row.Frame:GetDescendants() do
+					if label:IsA("TextLabel") then
+						t.check(label.TextFits, key .. " text cut off: " .. label.Text)
+					end
+				end
+			end
+		end)
+
+		t.it("closes cleanly", function()
+			ForgeUI.close()
+			frames(20)
+			t.check(not ForgeUI.isOpen(), "forge window still open")
 		end)
 	end)
 
