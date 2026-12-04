@@ -88,9 +88,16 @@ rare items without letting commons "overflow".
 ### Inventory
 - Duplicates stack (needed for crafting). Storage counts **distinct** Brainrots.
 - Storage starts at 30 slots, +10 per upgrade, with 25 upgrades. Each costs `250 × 1.6^level` cash.
-- **Auto-Skip below N**: rolls under N are not stored.
+- Storage+ adds 50 slots. Slot maths, sell values and number text live in `src/shared/Storage.luau`.
+- **Selling**: deleting a Brainrot pays `max(1, floor(sqrt(N) / 2))` cash per copy (N is its "1 in N"). Deleting your last equipped copy unequips it.
+  Selling is how you earn cash for more slots.
+- **Auto-delete below N** (Settings tab): rolls under 1 in N are sold straight away and rolling carries on.
 - **Auto-Equip above N**: a new roll of at least N that is rarer than the current one is equipped (0 turns this off).
-- Outcomes shown on the result card: `EQUIPPED!`, `AUTO-SKIPPED`, `STORAGE FULL`, `BONUS ROLL`, `NATIVE BIOME`.
+- A new Brainrot that doesn't fit in a full storage is sold too.
+- Outcomes shown on the result card: `EQUIPPED!`, `AUTO-DELETED +$x`, `STORAGE FULL - SOLD $x`, `BONUS ROLL`, `NATIVE BIOME`.
+- Window (`src/client/InventoryUI.luau`, INVENTORY button by the roll button):
+  - **Inventory** tab: storage bar with Buy Slots, a grid of 3D pictures (rarest first), and a detail panel with Equip, Delete 1 and Delete All (asks to confirm).
+  - **Settings** tab: auto-delete and auto-equip choices, plus a custom auto-delete number.
 
 ### Server API for other systems
 `RollService.addBuff`, `setGear`, `queueSingleRollPotion`, `addCash`,
@@ -183,7 +190,8 @@ A terrain island with a sandy beach and the ocean all round, rolling hills, a
 pond with a dock and lily pads, round and pine trees, and hundreds of flowers,
 bushes, rocks and mushrooms. In the middle is a round stone plaza with the
 spawn, lamp posts hung with bunting, benches, flower planters, stone arches
-over each path, and a spinning roll crystal. Future lighting with bloom, sun
+over each path, and a spinning roll crystal. The island has rounded corners,
+short grass, and stone or earth under paths and buildings so grass doesn't poke through. Future lighting with bloom, sun
 rays, soft clouds and warm colour grading (`src/server/Services/Landscape.luau`).
 
 `src/shared/MapLayout.luau` holds the layout as data, and `MapService` builds it
@@ -198,6 +206,12 @@ press Play, not in edit mode.
   - The server pays only if you started the obby and took at least the minimum time a real run needs (6 s easy, 8 s hard).
   - Then it teleports you back to the hub.
 
+### Areas (Built)
+Three spots to explore, each with a sign (`MapLayout.AREAS`, built by `Landscape.buildAreas`):
+- **Crystal Grove** (north-east): a ring of standing stones with glowing runes round a cluster of neon crystals and drifting sparkles.
+- **Lighthouse Point** (west): a striped lighthouse with a turning beam, and a pier out to sea with a rowboat.
+- **Blossom Garden** (south-east): pink blossom trees dropping petals round a gazebo, with stepping stones and lanterns.
+
 ### Secrets (Built)
 Each secret's orb gives +0.2 luck for 120 s. Your first find of each is announced, for example "SECRET FOUND! (2/3)".
 - **Hidden Cave** (west): a rock with a room inside. Glowing mushrooms mark the one
@@ -207,14 +221,16 @@ Each secret's orb gives +0.2 luck for 120 s. Your first find of each is announce
   with a pad to get back up.
 
 ### The Forge (Built)
-A small blacksmith's hut off the west path: stone floor, timber walls, a
+A small blacksmith's hut that faces the spawn, with its own path to the door: stone floor, timber walls, a
 smoking chimney, glowing hearth, anvil and rack. **Smith Gronk** hammers
 away at the anvil (sparks fly). Talk to him (E) to open the Forge window.
 
 Melt down Brainrots you rolled to forge gauntlets of permanent luck. Paying
 spends your commonest Brainrots of each tier first, and never your last copy
 of the one you have equipped. You keep every gauntlet; wear one at a time.
-The worn gauntlet shows on your right hand.
+The worn gauntlet shows on your right hand. Gauntlets are 3D models
+(`src/shared/GauntletModel.luau`), used for the picture on each row of the
+Forge window, the rack in the hut and the one on your hand.
 
 | Gauntlet | Luck | Cost |
 | --- | --- | --- |
@@ -327,7 +343,7 @@ both sides.
 
 ## Next up
 1. DataStore persistence with session locking and autosave (profiles are in memory today).
-2. Inventory UI (grid, filters, equip, auto-skip / auto-equip inputs, storage upgrade).
+2. Inventory filters and search.
 3. Biome lighting presets on the client.
 4. Plots, steal system, pickups.
 5. Workshop UI and recipes.
