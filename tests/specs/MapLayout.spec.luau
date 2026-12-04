@@ -237,7 +237,8 @@ return function(t: any, deps: any)
 				t.check(math.max(dx, dz) > 6, "a tree grows into the forge")
 			end
 			-- Smith, anvil, hearth and rack are inside the hut; the smith is behind the anvil.
-			for name, spot in { Smith = forge.Smith, Anvil = forge.Anvil, Hearth = forge.Hearth, Rack = forge.Rack } do
+			local spots: { [string]: Vector3 } = { Smith = forge.Smith, Anvil = forge.Anvil, Hearth = forge.Hearth, Rack = forge.Rack }
+			for name, spot in spots do
 				t.check(math.abs(spot.X - forge.Center.X) < forge.Size.X / 2 - 1, name .. " is outside the forge (x)")
 				t.check(math.abs(spot.Z - forge.Center.Z) < forge.Size.Z / 2 - 1, name .. " is outside the forge (z)")
 			end
@@ -262,7 +263,14 @@ return function(t: any, deps: any)
 						t.check(flat.Magnitude > hill.Radius + 10, "a hill is in the way of " .. obby.Name)
 					end
 				end
-				for name, spot in { Cave = MapLayout.CAVE.Center, Perch = MapLayout.PERCH.Center, Well = MapLayout.WELL, Forge = MapLayout.FORGE.Center, Pond = MapLayout.POND.Center } do
+				local places: { [string]: Vector3 } = {
+					Cave = MapLayout.CAVE.Center,
+					Perch = MapLayout.PERCH.Center,
+					Well = MapLayout.WELL,
+					Forge = MapLayout.FORGE.Center,
+					Pond = MapLayout.POND.Center,
+				}
+				for name, spot in places do
 					local flat = Vector3.new(spot.X - c.X, 0, spot.Z - c.Z)
 					t.check(flat.Magnitude > hill.Radius + 20, "a hill is too close to the " .. name)
 				end
@@ -284,10 +292,10 @@ return function(t: any, deps: any)
 			local kinds: { [string]: boolean } = {}
 			for _, decor in MapLayout.DECOR do
 				kinds[decor.Kind] = true
-				t.check(MapLayout.isClear(decor.Position, 0), "a decoration is somewhere it shouldn't be")
+				t.check(MapLayout.isClear(decor.Position, if decor.Kind == "Tree" then 6 else 0), "a " .. decor.Kind .. " is somewhere it shouldn't be")
 				t.check(insideIsland(decor.Position, 20), "a decoration is off the island")
 			end
-			for _, kind in { "Flower", "Bush", "Rock", "Mushroom" } do
+			for _, kind in { "Flower", "Bush", "Rock", "Mushroom", "Tree" } do
 				t.check(kinds[kind] == true, "no " .. kind .. " decorations")
 			end
 			t.check(not MapLayout.isClear(MapLayout.SPAWN, 0), "the spawn should be off limits")

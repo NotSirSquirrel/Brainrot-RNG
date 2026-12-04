@@ -528,7 +528,11 @@ ForgeService._test = {
 	end,
 	restore = function(player: Player, state: State?)
 		studioOnly()
-		states[player] = state
+		if state then
+			states[player] = state
+		else
+			states[player] = nil
+		end
 		applyWorn(player)
 	end,
 	mute = function(player: Player, value: boolean)

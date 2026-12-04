@@ -81,7 +81,7 @@ local function render()
 	for key, row in rows do
 		local gauntlet = row.Gauntlet
 		-- Price, each tier green or red depending on what you have.
-		local parts = {}
+		local parts: { string } = {}
 		for _, tier in Forge.TIER_ORDER do
 			local need = gauntlet.Cost[tier]
 			if need then

@@ -16,12 +16,12 @@
 ]]
 
 local CollectionService = game:GetService("CollectionService")
-local Lighting = game:GetService("Lighting")
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
 
 local MapLayout = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("MapLayout"))
+local Landscape = require(script.Parent.Landscape)
 local RollService = require(script.Parent.RollService)
 
 type Box = MapLayout.Box
@@ -36,7 +36,6 @@ local STONE = Color3.fromRGB(150, 146, 156)
 local DARK_STONE = Color3.fromRGB(104, 100, 112)
 local ROCK = Color3.fromRGB(110, 100, 92)
 local WOOD = Color3.fromRGB(110, 76, 48)
-local LEAVES = Color3.fromRGB(62, 150, 70)
 local WATER = Color3.fromRGB(60, 140, 220)
 local LAVA = Color3.fromRGB(255, 90, 40)
 local ORB = Color3.fromRGB(255, 230, 120)
@@ -152,11 +151,6 @@ local function sparkles(parentPart: BasePart, color: Color3)
 	emitter.Parent = parentPart
 end
 
-local function tree(parent: Instance, base: Vector3, scale: number)
-	column(parent, "Trunk", base, 7 * scale, 1.6 * scale, WOOD, Enum.Material.Wood)
-	part(parent, "Leaves", Vector3.one * 7 * scale, CFrame.new(base + Vector3.new(0, 8.5 * scale, 0)), LEAVES, Enum.Material.Grass, Enum.PartType.Ball)
-	part(parent, "Leaves", Vector3.one * 5 * scale, CFrame.new(base + Vector3.new(1.6 * scale, 11 * scale, 0.8 * scale)), LEAVES, Enum.Material.Grass, Enum.PartType.Ball)
-end
 
 ---------------------------------------------------------------------------
 -- Rewards and teleports
@@ -336,8 +330,8 @@ local function buildHub(parent: Instance)
 	sparkles(crystal, Color3.fromRGB(220, 180, 255))
 	label(crystal, "BRAINROT RNG", "Roll to find all 197!", Color3.fromRGB(255, 200, 80), 6)
 
-	for _, position in MapLayout.TREES do
-		tree(hub, position, 1 + (math.abs(position.X + position.Z) % 7) / 14)
+	for index, position in MapLayout.TREES do
+		Landscape.roundTree(hub, position, 1 + (math.abs(position.X + position.Z) % 7) / 14, index)
 	end
 
 	sign(hub, MapLayout.BASES_SIGN, "BASES", "Coming soon", Color3.fromRGB(120, 200, 255))
@@ -502,21 +496,6 @@ local function buildSecretOrbs(parent: Instance)
 	end
 end
 
-local function setLighting()
-	Lighting.ClockTime = 14
-	Lighting.Brightness = 2.2
-	Lighting.OutdoorAmbient = Color3.fromRGB(140, 140, 160)
-	Lighting.EnvironmentDiffuseScale = 0.6
-	Lighting.EnvironmentSpecularScale = 0.6
-	if not Lighting:FindFirstChildOfClass("Atmosphere") then
-		local atmosphere = Instance.new("Atmosphere")
-		atmosphere.Density = 0.28
-		atmosphere.Haze = 1.2
-		atmosphere.Color = Color3.fromRGB(200, 210, 240)
-		atmosphere.Decay = Color3.fromRGB(120, 130, 170)
-		atmosphere.Parent = Lighting
-	end
-end
 
 function MapService.build()
 	local existing = workspace:FindFirstChild("Map")
@@ -524,7 +503,9 @@ function MapService.build()
 		existing:Destroy()
 	end
 	mapFolder = folder("Map", workspace)
+	Landscape.buildTerrain()
 	buildHub(mapFolder)
+	Landscape.dressPlaza(mapFolder:FindFirstChild("Hub") :: Instance)
 	for _, obby in MapLayout.Obbies do
 		buildObby(mapFolder, obby)
 	end
@@ -532,12 +513,14 @@ function MapService.build()
 	buildPerch(mapFolder)
 	buildWell(mapFolder)
 	buildSecretOrbs(mapFolder)
-	setLighting()
+	Landscape.scatter(mapFolder)
+	Landscape.setLighting()
 
-	local baseplate = workspace:FindFirstChild("Baseplate")
-	if baseplate and baseplate:IsA("BasePart") then
-		baseplate.Color = GRASS
-		baseplate.Material = Enum.Material.Grass
+	-- A shiny spawn pad.
+	local spawn = workspace:FindFirstChildOfClass("SpawnLocation")
+	if spawn then
+		spawn.Color = Color3.fromRGB(255, 214, 120)
+		spawn.Material = Enum.Material.Marble
 	end
 end
 

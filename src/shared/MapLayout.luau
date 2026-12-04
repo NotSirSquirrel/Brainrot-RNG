@@ -383,10 +383,10 @@ function MapLayout.isClear(position: Vector3, margin: number): boolean
 	return true
 end
 
-export type DecorKind = "Flower" | "Bush" | "Rock" | "Mushroom"
+export type DecorKind = "Flower" | "Bush" | "Rock" | "Mushroom" | "Tree"
 export type Decor = { Kind: DecorKind, Position: Vector3, Seed: number }
 
--- Flowers, bushes, rocks and mushrooms, scattered the same way every time.
+-- Flowers, bushes, rocks, mushrooms and trees, scattered the same way every time.
 local function scatter(): { Decor }
 	local list: { Decor } = {}
 	local state = 20240611
@@ -401,7 +401,9 @@ local function scatter(): { Decor }
 		local z = (nextRandom() * 2 - 1) * (MapLayout.GRASS_HALF - 14)
 		local roll = nextRandom()
 		local kind: DecorKind = "Flower"
-		if roll > 0.9 then
+		if roll > 0.93 then
+			kind = "Tree"
+		elseif roll > 0.86 then
 			kind = "Rock"
 		elseif roll > 0.75 then
 			kind = "Bush"
@@ -416,7 +418,8 @@ local function scatter(): { Decor }
 				break
 			end
 		end
-		if spaced and MapLayout.isClear(position, 1) then
+		local margin = if kind == "Tree" then 6 else 1
+		if spaced and MapLayout.isClear(position, margin) then
 			table.insert(list, { Kind = kind, Position = position, Seed = math.floor(nextRandom() * 1000) })
 		end
 	end

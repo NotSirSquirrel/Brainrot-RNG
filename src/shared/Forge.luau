@@ -13,9 +13,7 @@
 
 local BrainrotData = require(script.Parent.BrainrotData)
 
-type TierName = BrainrotData.TierName
-
-export type Cost = { [TierName]: number }
+export type Cost = { [string]: number } -- tier name -> how many
 
 export type Gauntlet = {
 	Key: string,
@@ -31,7 +29,8 @@ local Forge = {}
 Forge.GEAR_SLOT = "Gauntlet"
 
 -- Tiers in the order prices are shown.
-Forge.TIER_ORDER = { "Common", "Uncommon", "Epic", "Legendary", "Mythic", "Transcendent" } :: { TierName }
+local TIER_ORDER: { string } = { "Common", "Uncommon", "Epic", "Legendary", "Mythic", "Transcendent" }
+Forge.TIER_ORDER = TIER_ORDER
 
 Forge.GAUNTLETS = {
 	{ Key = "Iron", Name = "Iron Gauntlet", Luck = 0.15, Color = Color3.fromRGB(176, 184, 196), Cost = { Common = 15 }, Order = 1 },
@@ -104,8 +103,8 @@ end
 
 -- "15 Common + 8 Uncommon"
 function Forge.costText(cost: Cost): string
-	local parts = {}
-	for _, tier in Forge.TIER_ORDER do
+	local parts: { string } = {}
+	for _, tier in TIER_ORDER do
 		local n = cost[tier]
 		if n then
 			table.insert(parts, n .. " " .. tier)

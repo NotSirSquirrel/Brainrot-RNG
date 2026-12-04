@@ -49,6 +49,15 @@
         }
       }
     },
+    "Lighting": {
+      "$className": "Lighting",
+      "$properties": {
+        "Technology": "Future",
+        "GlobalShadows": true,
+        "ClockTime": 14.5,
+        "Brightness": 2.6
+      }
+    },
     "ReplicatedStorage": {
       "Shared": {
         "$path": "src/shared"
