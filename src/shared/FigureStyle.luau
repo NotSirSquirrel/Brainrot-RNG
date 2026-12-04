@@ -66,8 +66,9 @@ function FigureStyle.hash(text: string): number
 	return h
 end
 
-local function pick<T>(list: { T }, h: number, salt: number): T
-	return list[(math.floor(h / salt) % #list) + 1]
+-- A 1-based index into a list of `count` items, chosen by the hash.
+local function pick(count: number, h: number, salt: number): number
+	return (math.floor(h / salt) % count) + 1
 end
 
 local function darker(color: Color3, amount: number): Color3
@@ -79,8 +80,8 @@ function FigureStyle.forItem(item: Brainrot): Style
 	local tier = item.Tier
 	local order = BrainrotData.tierFor(item.Rarity).Order
 	local eyeRoll = math.floor(h / 7) % 10
-	local body: BodyShape = pick(BODIES, h, 1)
-	local mouth: MouthShape = pick(MOUTHS, h, 11)
+	local body = BODIES[pick(#BODIES, h, 1)]
+	local mouth = MOUTHS[pick(#MOUTHS, h, 11)]
 	local size: number = TIER_SIZE[tier] or 2.2
 	local style: Style = {
 		Body = body,
