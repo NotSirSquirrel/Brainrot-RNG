@@ -8,6 +8,7 @@ local Announcer = require(script:WaitForChild("Announcer"))
 local AuraRenderer = require(script:WaitForChild("AuraRenderer"))
 local Cutscenes = require(script:WaitForChild("Cutscenes"))
 local ForgeUI = require(script:WaitForChild("ForgeUI"))
+local MaterialClient = require(script:WaitForChild("MaterialClient"))
 local InventoryUI = require(script:WaitForChild("InventoryUI"))
 local MapClient = require(script:WaitForChild("MapClient"))
 local RollHUD = require(script:WaitForChild("RollHUD"))
@@ -23,7 +24,9 @@ AuraRenderer.start()
 Store.init()
 Tags.start()
 MapClient.start(remotes)
+MaterialClient.start(remotes)
 ForgeUI.start(remotes)
+MaterialClient.onChanged(ForgeUI.applyMaterials)
 InventoryUI.start(remotes)
 hud.OpenInventory = function()
 	InventoryUI.open(nil)
@@ -90,6 +93,7 @@ if RunService:IsStudio() then
 			Store = Store,
 			MapClient = MapClient,
 			ForgeUI = ForgeUI,
+			Materials = require(Shared:WaitForChild("Materials")),
 			InventoryUI = InventoryUI,
 			Storage = require(Shared:WaitForChild("Storage")),
 			BrainrotLooks = require(Shared:WaitForChild("BrainrotLooks")),

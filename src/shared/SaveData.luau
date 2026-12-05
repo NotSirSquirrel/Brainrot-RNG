@@ -16,6 +16,7 @@
 
 local BrainrotData = require(script.Parent.BrainrotData)
 local Forge = require(script.Parent.Forge)
+local Materials = require(script.Parent.Materials)
 local Storage = require(script.Parent.Storage)
 
 export type Saved = {
@@ -35,6 +36,7 @@ export type Saved = {
 		Owned: { string },
 		Equipped: string?,
 	},
+	Materials: { [string]: number }, -- found around the map, spent at the Forge
 }
 
 export type Lock = { Job: string, At: number }
@@ -63,6 +65,7 @@ function SaveData.empty(): Saved
 			AutoEquipAbove = 1,
 		},
 		Forge = { Owned = {}, Equipped = nil },
+		Materials = {},
 	}
 end
 
@@ -141,6 +144,16 @@ function SaveData.fromStored(raw: unknown): Saved
 		end
 		if type(forge.Equipped) == "string" and seen[forge.Equipped] then
 			data.Forge.Equipped = forge.Equipped
+		end
+	end
+	if type(source.Materials) == "table" then
+		for key, n in source.Materials do
+			if type(key) == "string" and Materials.ByKey[key] then
+				local amount = count(n, Materials.MAX)
+				if amount > 0 then
+					data.Materials[key] = amount
+				end
+			end
 		end
 	end
 	return data

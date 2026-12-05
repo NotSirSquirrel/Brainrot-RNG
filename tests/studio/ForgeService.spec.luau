@@ -15,6 +15,8 @@ return function(t: any, deps: any)
 	local player: Player = deps.Player
 	local hooks = RollService._test
 	local forgeHooks = ForgeService._test
+	local materialHooks = deps.MaterialService._test
+	local originalBag = materialHooks.swapBag(player, {})
 
 	local originalProfile = hooks.swapProfile(player, nil)
 	hooks.mute(player, true)
@@ -91,6 +93,28 @@ return function(t: any, deps: any)
 				t.eq(ForgeService.getState(player).Equipped, "Iron", "can't wear one you don't own")
 			end)
 
+			t.it("needs the recipe's materials as well as Brainrots", function()
+				local gold = Forge.ByKey.Gold
+				local profile = RollService.getProfile(player)
+				local list = commons()
+				profile.Inventory[list[1].Id] = 100
+				for _, item in BrainrotData.List do
+					if item.Tier == "Uncommon" then
+						profile.Inventory[item.Id] = 50
+						break
+					end
+				end
+				materialHooks.swapBag(player, {})
+				t.eq(forgeHooks.forge(player, "Gold"), false, "forged without materials")
+				local bag = table.clone(gold.Materials)
+				materialHooks.swapBag(player, bag)
+				local done, message = forgeHooks.forge(player, "Gold")
+				t.check(done, "forge failed: " .. tostring(message))
+				t.eq(next(bag), nil, "materials spent")
+				RateLimit.reset(player)
+				forgeHooks.handleAction(player, "Equip", "Iron")
+			end)
+
 			t.it("ignores junk requests", function()
 				RateLimit.reset(player)
 				local junk: { { any } } = { { "Forge", 42 }, { "Forge", "NotAGauntlet" }, { "Equip", string.rep("x", 100) }, { 12, "Iron" }, {} }
@@ -102,6 +126,7 @@ return function(t: any, deps: any)
 		end)
 	end)
 
+	materialHooks.swapBag(player, originalBag)
 	forgeHooks.restore(player, originalForge)
 	forgeHooks.mute(player, false)
 	hooks.swapProfile(player, originalProfile)

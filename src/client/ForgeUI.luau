@@ -2,8 +2,10 @@
 --[[
 	ForgeUI
 	The blacksmith's window, opened by talking to Smith Gronk at the Forge.
-	One row per gauntlet: its colour, luck, price in Brainrots (green when you
-	have enough), and a Forge / Wear / Worn button. The server decides
+	Your materials along the top, then a scrolling list with one row per
+	gauntlet: its colour, luck, price in Brainrots and in materials found
+	round the map (green when you have enough, red when short), and a
+	Forge / Wear / Worn button. The server decides
 	everything (ForgeAction / ForgeSync); this only shows it.
 
 	Also animates the smith: he hammers the anvil and sparks fly.
@@ -16,6 +18,7 @@ local RunService = game:GetService("RunService")
 
 local Forge = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("Forge"))
 local GauntletModel = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("GauntletModel"))
+local Materials = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("Materials"))
 local UIKit = require(script.Parent.UIKit)
 
 local make = UIKit.make
@@ -25,14 +28,15 @@ local EMBER = Color3.fromRGB(255, 140, 60)
 local OK_COLOR = Color3.fromHex("5CFF9D")
 local SHORT_COLOR = Color3.fromRGB(255, 110, 110)
 
-local PANEL_SIZE = Vector2.new(580, 532)
-local ROW_HEIGHT = 82
+local PANEL_SIZE = Vector2.new(600, 580)
+local ROW_HEIGHT = 96
 local PICTURE = 70
 
 type Row = {
 	Gauntlet: Forge.Gauntlet,
 	Frame: any,
 	Cost: TextLabel,
+	MaterialCost: TextLabel,
 	Button: TextButton,
 	ButtonGradient: UIGradient,
 	Stroke: UIStroke,
@@ -51,6 +55,8 @@ local owned: { [string]: boolean } = {}
 local equipped: string? = nil
 local inventory: { [string]: number } = {}
 local equippedBrainrot: string? = nil
+local bag: Materials.Bag = {}
+local chips: { [string]: TextLabel } = {}
 local actionRemote: RemoteEvent? = nil
 local previews: { Model } = {}
 
@@ -94,13 +100,25 @@ local function render()
 			end
 		end
 		row.Cost.Text = table.concat(parts, "  ")
+		local needs: { string } = {}
+		if gauntlet.Materials then
+			for _, material in Materials.LIST do
+				local need = gauntlet.Materials[material.Key]
+				if need then
+					local have = bag[material.Key] or 0
+					local color = if have >= need then OK_COLOR else SHORT_COLOR
+					table.insert(needs, string.format('<font color="#%s">%d/%d %s</font>', color:ToHex(), math.min(have, need), need, material.Name))
+				end
+			end
+		end
+		row.MaterialCost.Text = table.concat(needs, "  ")
 		if equipped == key then
 			setButton(row, "WORN", OK_COLOR, true)
 			row.Stroke.Color = OK_COLOR
 		elseif owned[key] then
 			setButton(row, "WEAR", gauntlet.Color, true)
 			row.Stroke.Color = gauntlet.Color
-		elseif Forge.canAfford(inventory, gauntlet.Cost, equippedBrainrot) then
+		elseif Forge.canForge(inventory, bag, gauntlet, equippedBrainrot) then
 			setButton(row, "FORGE", EMBER, true)
 			row.Stroke.Color = EMBER
 		else
@@ -108,13 +126,18 @@ local function render()
 			row.Stroke.Color = Color3.fromRGB(70, 66, 96)
 		end
 	end
+	for key, chip in chips do
+		local material = Materials.ByKey[key]
+		chip.Text = string.format("%s  %d", material.Name, bag[key] or 0)
+		chip.TextTransparency = if (bag[key] or 0) > 0 then 0 else 0.45
+	end
 end
 
 local function buildRow(parent: Instance, gauntlet: Forge.Gauntlet)
 	local frame = make("Frame", {
 		Name = gauntlet.Key,
 		LayoutOrder = gauntlet.Order,
-		Size = UDim2.new(1, 0, 0, ROW_HEIGHT),
+		Size = UDim2.new(1, -10, 0, ROW_HEIGHT),
 		BackgroundColor3 = WHITE,
 		ZIndex = 3,
 		Parent = parent,
@@ -126,7 +149,7 @@ local function buildRow(parent: Instance, gauntlet: Forge.Gauntlet)
 	-- 3D picture of the gauntlet on a glowing tile (it turns slowly while the window is open).
 	local tile = make("Frame", {
 		Name = "Picture",
-		Position = UDim2.fromOffset(8, 6),
+		Position = UDim2.fromOffset(8, (ROW_HEIGHT - PICTURE) / 2),
 		Size = UDim2.fromOffset(PICTURE, PICTURE),
 		BackgroundColor3 = WHITE,
 		ZIndex = 4,
@@ -157,7 +180,7 @@ local function buildRow(parent: Instance, gauntlet: Forge.Gauntlet)
 	local name = make("TextLabel", {
 		Name = "GauntletName",
 		BackgroundTransparency = 1,
-		Position = UDim2.fromOffset(PICTURE + 20, 14),
+		Position = UDim2.fromOffset(PICTURE + 20, 10),
 		Size = UDim2.new(1, -(PICTURE + 150), 0, 26),
 		Font = UIKit.FONT_DISPLAY,
 		Text = gauntlet.Name .. "  +" .. tostring(gauntlet.Luck) .. " luck",
@@ -175,7 +198,7 @@ local function buildRow(parent: Instance, gauntlet: Forge.Gauntlet)
 	local cost = make("TextLabel", {
 		Name = "Cost",
 		BackgroundTransparency = 1,
-		Position = UDim2.fromOffset(PICTURE + 20, 44),
+		Position = UDim2.fromOffset(PICTURE + 20, 42),
 		Size = UDim2.new(1, -(PICTURE + 150), 0, 20),
 		Font = UIKit.FONT_BODY,
 		RichText = true,
@@ -188,6 +211,13 @@ local function buildRow(parent: Instance, gauntlet: Forge.Gauntlet)
 	})
 	make("UITextSizeConstraint", { MaxTextSize = 14, Parent = cost })
 	cost.TextScaled = true
+	local materialCost = cost:Clone()
+	materialCost.Name = "MaterialCost"
+	materialCost.Position = UDim2.fromOffset(PICTURE + 20, 64)
+	materialCost.Size = UDim2.new(1, -(PICTURE + 150), 0, 28)
+	materialCost.TextWrapped = true
+	materialCost.TextYAlignment = Enum.TextYAlignment.Top
+	materialCost.Parent = frame
 
 	local button = make("TextButton", {
 		Name = "Action",
@@ -211,6 +241,7 @@ local function buildRow(parent: Instance, gauntlet: Forge.Gauntlet)
 		Gauntlet = gauntlet,
 		Frame = frame,
 		Cost = cost,
+		MaterialCost = materialCost,
 		Button = button,
 		ButtonGradient = buttonGradient,
 		Stroke = stroke,
@@ -222,10 +253,19 @@ local function buildRow(parent: Instance, gauntlet: Forge.Gauntlet)
 			send("Unequip")
 		elseif owned[gauntlet.Key] then
 			send("Equip", gauntlet.Key)
-		elseif Forge.canAfford(inventory, gauntlet.Cost, equippedBrainrot) then
+		elseif Forge.canForge(inventory, bag, gauntlet, equippedBrainrot) then
 			send("Forge", gauntlet.Key)
-		else
+		elseif not Forge.canAfford(inventory, gauntlet.Cost, equippedBrainrot) then
 			showToast("Roll more Brainrots: " .. Forge.costText(gauntlet.Cost), SHORT_COLOR)
+		else
+			-- Say where to find the first missing material.
+			for _, material in Materials.LIST do
+				local need = gauntlet.Materials and gauntlet.Materials[material.Key]
+				if need and (bag[material.Key] or 0) < need then
+					showToast(string.format("Need %d more %s: %s", need - (bag[material.Key] or 0), material.Name, material.Where), SHORT_COLOR)
+					break
+				end
+			end
 		end
 	end)
 end
@@ -281,7 +321,7 @@ local function build()
 		Position = UDim2.fromOffset(22, 48),
 		Size = UDim2.new(1, -44, 0, 18),
 		Font = UIKit.FONT_BODY,
-		Text = "\"Bring me Brainrots, I'll melt 'em into luck.\" Spends your commonest first.",
+		Text = "\"Bring me Brainrots and stuff from round the island.\" Spends your commonest first.",
 		TextSize = 13,
 		TextXAlignment = Enum.TextXAlignment.Left,
 		TextColor3 = Color3.fromRGB(240, 210, 190),
@@ -309,11 +349,52 @@ local function build()
 		ForgeUI.close()
 	end)
 
-	local list = make("Frame", {
+	-- Your materials: two rows of chips.
+	local chipBox = make("Frame", {
+		Name = "Materials",
+		BackgroundTransparency = 1,
+		Position = UDim2.fromOffset(18, 72),
+		Size = UDim2.new(1, -36, 0, 50),
+		ZIndex = 3,
+		Parent = surface,
+	})
+	make("UIGridLayout", {
+		CellSize = UDim2.new(0.2, -4, 0, 22),
+		CellPadding = UDim2.fromOffset(4, 4),
+		SortOrder = Enum.SortOrder.LayoutOrder,
+		Parent = chipBox,
+	})
+	for _, material in Materials.LIST do
+		local chip = make("TextLabel", {
+			Name = material.Key,
+			LayoutOrder = material.Order,
+			BackgroundColor3 = UIKit.darken(material.Color, 0.55),
+			Font = UIKit.FONT_BODY,
+			Text = material.Name,
+			TextSize = 12,
+			TextColor3 = UIKit.lighten(material.Color, 0.5),
+			ZIndex = 4,
+			Parent = chipBox,
+		})
+		chip.TextScaled = true
+		make("UITextSizeConstraint", { MaxTextSize = 12, Parent = chip })
+		make("UIPadding", { PaddingLeft = UDim.new(0, 4), PaddingRight = UDim.new(0, 4), Parent = chip })
+		UIKit.corner(chip, UDim.new(0, 6))
+		UIKit.stroke(chip, material.Color, 1, 0.3)
+		chips[material.Key] = chip
+	end
+
+	local list = make("ScrollingFrame", {
 		Name = "List",
 		BackgroundTransparency = 1,
-		Position = UDim2.fromOffset(18, 78),
-		Size = UDim2.new(1, -36, 1, -92),
+		BorderSizePixel = 0,
+		Position = UDim2.fromOffset(18, 130),
+		Size = UDim2.new(1, -30, 1, -144),
+		CanvasSize = UDim2.new(),
+		AutomaticCanvasSize = Enum.AutomaticSize.Y,
+		ScrollBarThickness = 6,
+		ScrollBarImageColor3 = EMBER,
+		ScrollingDirection = Enum.ScrollingDirection.Y,
 		ZIndex = 3,
 		Parent = surface,
 	})
@@ -382,6 +463,14 @@ end
 
 function ForgeUI.isOpen(): boolean
 	return isOpen
+end
+
+-- Called whenever your materials change (MaterialClient).
+function ForgeUI.applyMaterials(newBag: Materials.Bag)
+	bag = newBag
+	if gui then
+		render()
+	end
 end
 
 -- Called with every StateSync: the inventory decides what you can afford.
@@ -511,6 +600,13 @@ ForgeUI._test = {
 	end,
 	getRows = function(): { [string]: Row }
 		return rows
+	end,
+	getChips = function(): { TextLabel }
+		local list = {}
+		for _, chip in chips do
+			table.insert(list, chip)
+		end
+		return list
 	end,
 }
 

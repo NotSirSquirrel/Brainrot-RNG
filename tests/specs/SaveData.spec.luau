@@ -28,6 +28,7 @@ return function(t: any, deps: any)
 			Equipped = "NotARealBrainrot",
 			Settings = { AutoRoll = true, QuickRoll = "yes", AutoSkipBelow = 0 / 0, AutoEquipAbove = 100 },
 			Forge = { Owned = { gauntletKey, gauntletKey, "Fake" }, Equipped = "Fake" },
+			Materials = { Scrap = 12, Fake = 3, Ember = -2, Crystal = 1e9 },
 		})
 		t.eq(data.RollCount, 42)
 		t.eq(data.Cash, 0)
@@ -41,6 +42,10 @@ return function(t: any, deps: any)
 		t.eq(data.Settings.AutoEquipAbove, 100)
 		t.eq(#data.Forge.Owned, 1)
 		t.eq(data.Forge.Equipped, nil)
+		t.eq(data.Materials.Scrap, 12)
+		t.eq(data.Materials.Fake, nil)
+		t.eq(data.Materials.Ember, nil)
+		t.eq(data.Materials.Crystal, deps.Materials.MAX)
 	end)
 
 	t.it("keeps the equipped Brainrot and gauntlet when you own them", function()

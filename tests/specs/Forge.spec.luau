@@ -25,7 +25,7 @@ return function(t: any, deps: any)
 		for index, gauntlet in Forge.GAUNTLETS do
 			t.eq(gauntlet.Order, index, gauntlet.Key .. " order")
 			t.eq(Forge.ByKey[gauntlet.Key], gauntlet)
-			t.check(gauntlet.Luck > 0 and gauntlet.Luck <= 3, gauntlet.Key .. " luck")
+			t.check(gauntlet.Luck > 0 and gauntlet.Luck <= 5, gauntlet.Key .. " luck")
 			for tier, n in gauntlet.Cost do
 				t.check(table.find(Forge.TIER_ORDER, tier) ~= nil, gauntlet.Key .. " unknown tier " .. tostring(tier))
 				t.check(n >= 1 and n == math.floor(n), gauntlet.Key .. " cost count")

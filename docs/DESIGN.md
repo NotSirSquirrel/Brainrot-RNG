@@ -255,26 +255,61 @@ A small blacksmith's hut that faces the spawn, with its own path to the door: st
 smoking chimney, glowing hearth, anvil and rack. **Smith Gronk** hammers
 away at the anvil (sparks fly). Talk to him (E) to open the Forge window.
 
-Melt down Brainrots you rolled to forge gauntlets of permanent luck. Paying
-spends your commonest Brainrots of each tier first, and never your last copy
-of the one you have equipped. You keep every gauntlet; wear one at a time.
-The worn gauntlet shows on your right hand. Gauntlets are 3D models
-(`src/shared/GauntletModel.luau`), used for the picture on each row of the
-Forge window, the rack in the hut and the one on your hand.
+Melt down Brainrots you rolled, plus **materials** you find around the map,
+to forge gauntlets of permanent luck. Paying spends your commonest Brainrots
+of each tier first, and never your last copy of the one you have equipped.
+You keep every gauntlet; wear one at a time. The window scrolls, shows your
+materials along the top, and each recipe line goes green or red. Pressing
+Forge when you're short tells you what's missing and where to find it.
 
-| Gauntlet | Luck | Cost |
+**Wearing it.** The worn gauntlet fits your arm: a glove wraps the hand
+(fingers, knuckle plate, thumb, gem on the back) and a bracer wraps the
+forearm, each sized from your real body parts and welded to them (R15 hand
+and lower arm; on R6 the bottom of the arm). Better ones add knuckle spikes,
+fins, sparkles, a crown of gems on the cuff and orbiting rings; Lava burns,
+Sky has little wings, Blossom has a flower. The same model
+(`src/shared/GauntletModel.luau`) is used for the Forge window pictures and
+the two-shelf rack in the hut.
+
+| Gauntlet | Luck | Brainrots | Materials |
+| --- | --- | --- | --- |
+| Iron | +0.15 | 15 Common | |
+| Gold | +0.3 | 30 Common + 5 Uncommon | 5 Scrap |
+| Blossom | +0.45 | 12 Uncommon | 6 Petal, 4 Scrap |
+| Sigma | +0.6 | 20 Uncommon + 3 Epic | 10 Scrap, 4 Corn |
+| Crystal | +0.8 | 5 Epic | 8 Crystal, 3 Sea Glass |
+| Rizz | +1.0 | 8 Epic + 1 Legendary | 10 Petal, 2 Star |
+| Ohio | +1.25 | 10 Epic + 2 Legendary | 15 Corn, 2 Cave Gem |
+| Lava | +1.5 | 3 Legendary | 6 Ember, 20 Scrap |
+| Skibidi | +2.0 | 3 Legendary + 1 Mythic | 4 Ember, 4 Star, 6 Sea Glass |
+| Sky | +2.5 | 5 Legendary + 1 Mythic | 6 Feather, 15 Crystal |
+| Wishing | +3.0 | 2 Mythic | 6 Wish Coin, 5 Cave Gem, 15 Petal |
+| Cosmic | +4.0 | 8 Legendary + 3 Mythic | 10 Feather, 10 Wish Coin, 10 Ember, 8 Cave Gem, 6 Star, 20 Crystal |
+
+**Materials** (`src/shared/Materials.luau`, server `MaterialService`, client
+`MaterialClient`). Glowing pickups that bob and turn; walk into one to take
+it. It then vanishes for you only and grows back after its respawn time.
+You get a "+1" pop, and materials are saved.
+
+| Material | Where | Respawn |
 | --- | --- | --- |
-| Iron | +0.15 | 15 Common |
-| Gold | +0.3 | 30 Common + 8 Uncommon |
-| Sigma | +0.6 | 20 Uncommon + 3 Epic |
-| Rizz | +1.0 | 8 Epic + 1 Legendary |
-| Skibidi | +2.0 | 3 Legendary + 1 Mythic |
+| Scrap Metal | West meadow, paths, quiet corners | 60 s |
+| Blossom Petal | Blossom Garden | 90 s |
+| Ohio Corn | Round the pond | 90 s |
+| Crystal Shard | Crystal Grove | 120 s |
+| Sea Glass | Lighthouse Point | 120 s |
+| Obby Star | End of the Easy Obby | 180 s |
+| Lava Ember | Hard Obby (two platforms over the lava, and the finish) | 180 s |
+| Cave Gem | Inside the Hidden Cave | 240 s |
+| Sky Feather | Top of the Sky Perch | 240 s |
+| Wish Coin | The room under the Wishing Well | 300 s |
 
 Data in `src/shared/Forge.luau`, server in `ForgeService`, window in `src/client/ForgeUI.luau`.
 
 ### Checks
 - `tests/specs/Forge.spec.luau` checks prices and which Brainrots get spent.
-- `tests/studio/ForgeService.spec.luau` checks forging, wearing and bad requests in Studio.
+- `tests/specs/Materials.spec.luau` checks every spot is on the island and every recipe uses real materials.
+- `tests/studio/ForgeService.spec.luau` checks forging (including materials), wearing and bad requests in Studio.
 - `tests/specs/MapLayout.spec.luau` checks every jump against the default character's jump.
   It uses a 20% safety margin, so no jump is impossible.
   It also checks that everything is on the island, that the spawn and paths are clear, and that the rewards match this section.
@@ -352,7 +387,7 @@ The catalog lives in `src/shared/Gamepasses.luau` and the README has the price t
 ## 6c. Saving (Built)
 
 - **What's saved**: Rolls, Brainrots (with copies), equipped Brainrot, cash,
-  storage level, settings, and forged gauntlets. Luck buffs and secrets are
+  storage level, settings, forged gauntlets and materials. Luck buffs and secrets are
   per-visit and aren't saved.
 - **DataService** (server) is the only code that touches DataStores. Other
   services call `DataService.load(player)` on join and register a provider that

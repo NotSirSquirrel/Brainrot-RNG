@@ -97,6 +97,7 @@ local deps = {
 	FigureStyle = fakeRequire(shared.FigureStyle),
 	BrainrotLooks = fakeRequire(shared.BrainrotLooks),
 	Forge = fakeRequire(shared.Forge),
+	Materials = fakeRequire(shared.Materials),
 	Storage = fakeRequire(shared.Storage),
 	SaveData = fakeRequire(shared.SaveData),
 }

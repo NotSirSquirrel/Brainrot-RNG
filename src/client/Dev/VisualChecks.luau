@@ -551,6 +551,7 @@ return function(t: any, deps: any)
 		local ForgeUI = deps.ForgeUI
 
 		t.it("opens on screen with every gauntlet row inside the panel", function()
+			t.check(#ForgeUI._test.getChips() == #deps.Materials.LIST, "material chips missing")
 			ForgeUI.open()
 			frames(40)
 			local viewport = workspace.CurrentCamera.ViewportSize
@@ -562,7 +563,8 @@ return function(t: any, deps: any)
 			)
 			for key, row in ForgeUI._test.getRows() do
 				local rMin, rMax = rectOf(row.Frame)
-				t.check(rMin.X >= pMin.X and rMin.Y >= pMin.Y and rMax.X <= pMax.X and rMax.Y <= pMax.Y, key .. " row spills out of the forge panel")
+				-- The list scrolls, so rows only have to fit across the panel.
+				t.check(rMin.X >= pMin.X and rMin.Y >= pMin.Y and rMax.X <= pMax.X, key .. " row spills out of the forge panel")
 				t.check(row.Button.TextFits, key .. " button text cut off")
 				local preview = row.Frame:FindFirstChild("Preview", true)
 				t.check(preview ~= nil and preview:FindFirstChildOfClass("Model") ~= nil, key .. " has no 3D picture")

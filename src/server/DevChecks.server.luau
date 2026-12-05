@@ -27,6 +27,7 @@ local RollService = require(Server:WaitForChild("Services"):WaitForChild("RollSe
 local GamepassService = require(Server:WaitForChild("Services"):WaitForChild("GamepassService"))
 local MapService = require(Server:WaitForChild("Services"):WaitForChild("MapService"))
 local ForgeService = require(Server:WaitForChild("Services"):WaitForChild("ForgeService"))
+local MaterialService = require(Server:WaitForChild("Services"):WaitForChild("MaterialService"))
 local RateLimit = require(Server:WaitForChild("Util"):WaitForChild("RateLimit"))
 
 local Tests = ServerStorage:WaitForChild("Tests")
@@ -50,12 +51,14 @@ local function runAll(player: Player): TestKit.Results
 		FigureStyle = require(Shared:WaitForChild("FigureStyle")),
 		BrainrotLooks = require(Shared:WaitForChild("BrainrotLooks")),
 		Forge = require(Shared:WaitForChild("Forge")),
+		Materials = require(Shared:WaitForChild("Materials")),
 		Storage = require(Shared:WaitForChild("Storage")),
 		SaveData = require(Shared:WaitForChild("SaveData")),
 		RollService = RollService,
 		GamepassService = GamepassService,
 		MapService = MapService,
 		ForgeService = ForgeService,
+		MaterialService = MaterialService,
 		RateLimit = RateLimit,
 		ReplicatedStorage = ReplicatedStorage,
 		Player = player,

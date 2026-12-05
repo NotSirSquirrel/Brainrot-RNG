@@ -8,7 +8,8 @@
 	            smith himself, with a "Talk" prompt (the client opens the
 	            Forge window from it).
 	  Forging   ForgeAction("Forge", key) melts down Brainrots to pay
-	            (Shared/Forge picks which) and adds the gauntlet to your
+	            (Shared/Forge picks which), spends the materials the recipe
+	            needs (MaterialService) and adds the gauntlet to your
 	            collection, worn at once.
 	  Wearing   ForgeAction("Equip", key) / ("Unequip"). The worn gauntlet's
 	            luck goes to RollService gear, and a gauntlet model is welded
@@ -26,8 +27,10 @@ local Shared = ReplicatedStorage:WaitForChild("Shared")
 local Forge = require(Shared:WaitForChild("Forge"))
 local GauntletModel = require(Shared:WaitForChild("GauntletModel"))
 local MapLayout = require(Shared:WaitForChild("MapLayout"))
+local Materials = require(Shared:WaitForChild("Materials"))
 local RateLimit = require(script.Parent.Parent:WaitForChild("Util"):WaitForChild("RateLimit"))
 local DataService = require(script.Parent.DataService)
+local MaterialService = require(script.Parent.MaterialService)
 local RollService = require(script.Parent.RollService)
 
 type Gauntlet = Forge.Gauntlet
@@ -205,11 +208,16 @@ local function buildHut(parent: Instance)
 
 	-- Weapon rack with a few gauntlets and tools on the wall.
 	local rack = spec.Rack
-	part(parent, "Rack", Vector3.new(7.4, 0.4, 1), CFrame.new(rack.X - 0.8, 6.4, back - 1.2), TIMBER, Enum.Material.Wood)
+	-- Two shelves, six gauntlets each.
+	for shelf = 0, 1 do
+		part(parent, "Rack", Vector3.new(9, 0.3, 1), CFrame.new(rack.X - 2.1, 6.9 - shelf * 2.3, back - 1.2), TIMBER, Enum.Material.Wood)
+	end
 	for index, gauntlet in Forge.GAUNTLETS do
-		local shown = GauntletModel.build(gauntlet, 0.6)
+		local column = (index - 1) % 6
+		local shelf = (index - 1) // 6
+		local shown = GauntletModel.build(gauntlet, 0.75)
 		shown.Name = "RackGauntlet"
-		shown:PivotTo(CFrame.new(rack.X - 4.4 + index * 1.3, 5.2, back - 1.6))
+		shown:PivotTo(CFrame.new(rack.X - 5.85 + column * 1.5, 7.75 - shelf * 2.3, back - 1.5))
 		shown.Parent = parent
 	end
 	part(parent, "Barrel", Vector3.new(2.4, 2.4, 2.4), CFrame.new(rack.X + 1, 2.2, rack.Z - 4) * CFrame.Angles(0, 0, math.pi / 2), TIMBER, Enum.Material.Wood, Enum.PartType.Cylinder)
@@ -345,33 +353,55 @@ local function removeWorn(character: Model)
 	end
 end
 
+-- Puts `piece` on `part` (offset in the part's space) and welds every bit to it.
+local function attach(piece: Model, part: BasePart, offset: CFrame, parent: Instance)
+	piece:PivotTo(part.CFrame * offset)
+	for _, p in piece:GetDescendants() do
+		if p:IsA("BasePart") then
+			p.Anchored = false
+			local weld = Instance.new("WeldConstraint")
+			weld.Part0 = part
+			weld.Part1 = p
+			weld.Parent = p
+		end
+	end
+	piece.Parent = parent
+end
+
 local function wear(character: Model, gauntlet: Gauntlet?)
 	removeWorn(character)
 	character:SetAttribute("Gauntlet", if gauntlet then gauntlet.Key else "")
 	if not gauntlet then
 		return
 	end
-	local hand = character:FindFirstChild("RightHand") or character:FindFirstChild("Right Arm")
-	if not (hand and hand:IsA("BasePart")) then
+	local holder = Instance.new("Model")
+	holder.Name = "WornGauntlet"
+	local hand = character:FindFirstChild("RightHand")
+	local forearm = character:FindFirstChild("RightLowerArm")
+	local r6Arm = character:FindFirstChild("Right Arm")
+	if hand and hand:IsA("BasePart") then
+		-- R15: the glove wraps the hand part, the bracer wraps the forearm.
+		local armSize = if forearm and forearm:IsA("BasePart") then forearm.Size else nil
+		local glove, bracer = GauntletModel.buildWorn(gauntlet, hand.Size, armSize)
+		attach(glove, hand, CFrame.new(), holder)
+		if bracer and forearm and forearm:IsA("BasePart") then
+			attach(bracer, forearm, CFrame.new(), holder)
+		end
+	elseif r6Arm and r6Arm:IsA("BasePart") then
+		-- R6: one long arm part; the hand is its bottom fifth.
+		local size = r6Arm.Size
+		local handSize = Vector3.new(size.X, size.Y * 0.2, size.Z)
+		local armSize = Vector3.new(size.X, size.Y * 0.45, size.Z)
+		local glove, bracer = GauntletModel.buildWorn(gauntlet, handSize, armSize)
+		attach(glove, r6Arm, CFrame.new(0, -size.Y / 2 + handSize.Y / 2, 0), holder)
+		if bracer then
+			attach(bracer, r6Arm, CFrame.new(0, -size.Y / 2 + handSize.Y + armSize.Y / 2, 0), holder)
+		end
+	else
+		holder:Destroy()
 		return
 	end
-	local isR6 = hand.Name == "Right Arm"
-	local scale = if isR6 then 1.05 else 0.85
-	local model = GauntletModel.build(gauntlet, scale)
-	model.Name = "WornGauntlet"
-	-- Gem on the back of the hand (outside of the right hand), fingers down.
-	local offset = CFrame.new(0, if isR6 then -0.1 else 0.45 * scale, 0) * CFrame.Angles(0, -math.pi / 2, 0)
-	model:PivotTo(hand.CFrame * offset)
-	for _, p in model:GetDescendants() do
-		if p:IsA("BasePart") then
-			p.Anchored = false
-			local weld = Instance.new("WeldConstraint")
-			weld.Part0 = hand
-			weld.Part1 = p
-			weld.Parent = p
-		end
-	end
-	model.Parent = character
+	holder.Parent = character
 end
 
 ---------------------------------------------------------------------------
@@ -437,11 +467,17 @@ local function forge(player: Player, key: string): (boolean, string)
 	if not plan then
 		return false, "You need " .. Forge.costText(gauntlet.Cost) .. " Brainrots."
 	end
+	if not Materials.has(MaterialService.getBag(player), gauntlet.Materials) then
+		return false, "You need " .. Materials.costText(gauntlet.Materials) .. ". Explore the map!"
+	end
 	-- Check every stack is still there before taking anything.
 	for id, count in plan do
 		if (profile.Inventory[id] or 0) < count then
 			return false, "Your Brainrots changed, try again."
 		end
+	end
+	if not MaterialService.spend(player, gauntlet.Materials) then
+		return false, "Your materials changed, try again."
 	end
 	for id, count in plan do
 		RollService.consumeBrainrot(player, id, count)
