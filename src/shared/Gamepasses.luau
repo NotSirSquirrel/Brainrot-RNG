@@ -43,7 +43,7 @@ Gamepasses.CASH_MULTIPLIER = 2
 local LIST: { Pass } = {
 	{
 		Key = "VIP",
-		Id = 0,
+		Id = 2110765684,
 		Name = "VIP",
 		Tagline = "Roll luckier, forever.",
 		Perks = { "x1.2 luck on every roll", "Green [VIP] chat tag", "VIP badge over your head" },
@@ -53,7 +53,7 @@ local LIST: { Pass } = {
 	},
 	{
 		Key = "VIPPlus",
-		Id = 0,
+		Id = 2108197746,
 		Name = "VIP+",
 		Tagline = "Stacks with VIP for x1.5 luck.",
 		Perks = { "x1.25 luck on every roll", "Gold [VIP+] chat tag", "Gold badge over your head" },
@@ -63,7 +63,7 @@ local LIST: { Pass } = {
 	},
 	{
 		Key = "QuickRoll",
-		Id = 0,
+		Id = 2111089707,
 		Name = "Quick Roll",
 		Tagline = "Skip the spin animation.",
 		Perks = { "Unlocks the Quick Roll toggle", "Roll as fast as the cooldown allows", "Star cutscenes still play" },
@@ -73,7 +73,7 @@ local LIST: { Pass } = {
 	},
 	{
 		Key = "SpeedRoll",
-		Id = 0,
+		Id = 2107280306,
 		Name = "Speed Roll",
 		Tagline = "Every roll, faster.",
 		Perks = { "Spin animation 45% shorter", "Roll cooldown 25% shorter", "Works with Auto Roll" },
@@ -83,7 +83,7 @@ local LIST: { Pass } = {
 	},
 	{
 		Key = "StoragePlus",
-		Id = 0,
+		Id = 2111319732,
 		Name = "Storage+",
 		Tagline = "Keep more Brainrots.",
 		Perks = { "+50 storage slots", "Stacks with storage upgrades" },
@@ -93,7 +93,7 @@ local LIST: { Pass } = {
 	},
 	{
 		Key = "DoubleCash",
-		Id = 0,
+		Id = 2104916182,
 		Name = "2x Cash",
 		Tagline = "Every sale pays double.",
 		Perks = { "2x cash when you sell Brainrots", "2x cash from auto-delete" },
