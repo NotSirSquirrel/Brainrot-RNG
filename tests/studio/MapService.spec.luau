@@ -81,6 +81,23 @@ return function(t: any, deps: any)
 				t.eq(reason, "too fast")
 			end)
 
+			t.it("gives nothing if you skipped the jumps", function()
+				hooks.swapProfile(player, nil)
+				mapHooks.startObby(player, "Easy")
+				-- Landing on platform 1 counts; jumping to platform 6 next does not.
+				mapHooks.reachPlatform(player, "Easy", 1)
+				mapHooks.reachPlatform(player, "Easy", 6)
+				t.eq(mapHooks.platformsReached(player, "Easy"), 1)
+				mapHooks.reachPlatform(player, "Easy", 3)
+				t.eq(mapHooks.platformsReached(player, "Easy"), 3, "skipping one platform is fine")
+				-- A long run that only reached platform 3 doesn't pay.
+				mapHooks.backdateStart(player, "Easy", 60, 3)
+				local given, reason = mapHooks.finishObby(player, "Easy")
+				t.eq(given, false)
+				t.eq(reason, "skipped")
+				t.eq(buffs().ObbyEasy, nil)
+			end)
+
 			for _, obby in MapLayout.Obbies do
 				t.it(obby.Name .. " gives +" .. obby.Luck .. " luck for a real run, once", function()
 					hooks.swapProfile(player, nil)

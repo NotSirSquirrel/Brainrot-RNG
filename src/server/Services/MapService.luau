@@ -47,6 +47,7 @@ local mapEvent: RemoteEvent
 -- Per-player run state
 local obbyStarts: { [Player]: { [string]: number } } = {}
 local found: { [Player]: { [string]: boolean } } = {}
+local obbyProgress: { [Player]: { [string]: number } } = {} -- highest platform reached in order
 local lastTouch: { [Player]: { [string]: number } } = {}
 local muted: { [Player]: boolean } = {}
 
@@ -211,12 +212,44 @@ local function startObby(player: Player, key: string): boolean
 	end
 	local fresh = starts[key] == nil
 	starts[key] = os.clock()
+	local progress = obbyProgress[player]
+	if not progress then
+		progress = {}
+		obbyProgress[player] = progress
+	end
+	progress[key] = 0
 	return fresh
 end
 
 local function isRunning(player: Player, key: string): boolean
 	local starts = obbyStarts[player]
 	return starts ~= nil and starts[key] ~= nil
+end
+
+local function endRun(player: Player, key: string)
+	local starts = obbyStarts[player]
+	if starts then
+		starts[key] = nil
+	end
+	local progress = obbyProgress[player]
+	if progress then
+		progress[key] = nil
+	end
+end
+
+-- Landing on platform `index` counts only during a run, and only if it is
+-- at most one platform past the last one reached, so you can't skip ahead.
+local function reachPlatform(player: Player, key: string, index: number)
+	local progress = obbyProgress[player]
+	local reached = progress and progress[key]
+	if progress and reached and index > reached and index <= reached + 2 then
+		progress[key] = index
+	end
+end
+
+local function platformsReached(player: Player, key: string): number
+	local progress = obbyProgress[player]
+	return progress and progress[key] or 0
 end
 
 -- Returns whether the reward was given, and why not.
@@ -233,9 +266,12 @@ local function finishObby(player: Player, key: string): (boolean, string?)
 	if os.clock() - started < obby.MinTime then
 		return false, "too fast"
 	end
-	if starts then
-		starts[key] = nil
+	-- You must have landed on the jumps in order, nearly to the end.
+	if platformsReached(player, key) < #obby.Platforms - 1 then
+		endRun(player, key)
+		return false, "skipped"
 	end
+	endRun(player, key)
 	RollService.addBuff(player, "Obby" .. key, "Additive", obby.Luck, obby.Duration)
 	notify(
 		player,
@@ -380,15 +416,54 @@ local function buildObby(parent: Instance, obby: MapLayout.Obby)
 	for index, platform in obby.Platforms do
 		local color = if index % 2 == 0 then obby.Color else light1
 		local p = boxPart(f, "Platform", platform, color, Enum.Material.SmoothPlastic)
-		-- Jumping straight onto the first platforms also starts a run, so
-		-- nobody reaches the end without one.
-		if index <= 2 then
-			onTouch(p, "Begin" .. obby.Key, function(player)
-				if not isRunning(player, obby.Key) then
-					begin(player)
-				end
-			end)
+		onTouch(p, obby.Key .. "Platform" .. index, function(player)
+			-- Jumping straight onto the first platforms also starts a run.
+			if index <= 2 and not isRunning(player, obby.Key) then
+				begin(player)
+			end
+			reachPlatform(player, obby.Key, index)
+		end)
+	end
+	-- No lava? Then the ground under the course ends your run, so you can't
+	-- walk round the jumps and climb back on near the end.
+	if not obby.Lava then
+		local minX, maxX, minZ, maxZ = math.huge, -math.huge, math.huge, -math.huge
+		local all = table.clone(obby.Platforms)
+		table.insert(all, obby.Finish)
+		for _, b in all do
+			minX = math.min(minX, b.Position.X - b.Size.X / 2)
+			maxX = math.max(maxX, b.Position.X + b.Size.X / 2)
+			minZ = math.min(minZ, b.Position.Z - b.Size.Z / 2)
+			maxZ = math.max(maxZ, b.Position.Z + b.Size.Z / 2)
 		end
+		local margin = 14
+		local x0, x1, z0, z1 = minX - margin, maxX + margin, minZ - margin, maxZ + margin
+		-- Stop the zone at the start pad's far edge, so standing on the pad
+		-- or walking up to it never counts as falling.
+		local start = obby.Start
+		if start.Position.Z > maxZ then
+			z1 = math.min(z1, start.Position.Z - start.Size.Z / 2)
+		elseif start.Position.Z < minZ then
+			z0 = math.max(z0, start.Position.Z + start.Size.Z / 2)
+		end
+		if start.Position.X > maxX then
+			x1 = math.min(x1, start.Position.X - start.Size.X / 2)
+		elseif start.Position.X < minX then
+			x0 = math.max(x0, start.Position.X + start.Size.X / 2)
+		end
+		-- Thin layer at grass level (y -1 to 1.2): below the lowest jump.
+		local ground = part(f, "GroundZone", Vector3.new(x1 - x0, 2.2, z1 - z0), CFrame.new((x0 + x1) / 2, 0.1, (z0 + z1) / 2), obby.Color)
+		ground.Transparency = 1
+		ground.CanCollide = false
+		ground.CanQuery = false
+		ground.CastShadow = false
+		ground:SetAttribute("Decor", true)
+		onTouch(ground, "Ground" .. obby.Key, function(player)
+			if isRunning(player, obby.Key) then
+				endRun(player, obby.Key)
+				notify(player, "Info", obby.Name, "You fell! Go back to the start to try again.", obby.Color)
+			end
+		end)
 	end
 	boxPart(f, "Finish", obby.Finish, obby.Color, Enum.Material.SmoothPlastic)
 	local button = boxPart(f, "Button", obby.Button, Color3.fromRGB(255, 220, 80), Enum.Material.Neon)
@@ -401,6 +476,8 @@ local function buildObby(parent: Instance, obby: MapLayout.Obby)
 			notify(player, "Info", obby.Name, "Start from the beginning to claim the luck!", obby.Color)
 		elseif not ok and reason == "too fast" then
 			notify(player, "Info", obby.Name, "Too fast! Do the whole course to claim the luck.", obby.Color)
+		elseif not ok and reason == "skipped" then
+			notify(player, "Info", obby.Name, "No skipping! Land on every jump. Go back to the start.", obby.Color)
 		end
 	end)
 	local lava = obby.Lava
@@ -587,11 +664,26 @@ MapService._test = {
 		studioOnly()
 		return finishObby(player, key)
 	end,
-	-- Pretend the run started `secondsAgo` seconds ago.
-	backdateStart = function(player: Player, key: string, secondsAgo: number)
+	-- Pretend the run started `secondsAgo` seconds ago and landed on the
+	-- platforms in order up to `reached` (all of them if left out).
+	backdateStart = function(player: Player, key: string, secondsAgo: number, reached: number?)
 		studioOnly()
 		startObby(player, key)
 		obbyStarts[player][key] = os.clock() - secondsAgo
+		local obby = MapLayout.ObbyByKey[key]
+		if obby then
+			for index = 1, reached or #obby.Platforms do
+				reachPlatform(player, key, index)
+			end
+		end
+	end,
+	reachPlatform = function(player: Player, key: string, index: number)
+		studioOnly()
+		reachPlatform(player, key, index)
+	end,
+	platformsReached = function(player: Player, key: string): number
+		studioOnly()
+		return platformsReached(player, key)
 	end,
 	findSecret = function(player: Player, key: string): boolean
 		studioOnly()
@@ -604,6 +696,7 @@ MapService._test = {
 	reset = function(player: Player)
 		studioOnly()
 		obbyStarts[player] = nil
+		obbyProgress[player] = nil
 		found[player] = nil
 		lastTouch[player] = nil
 	end,
@@ -631,6 +724,7 @@ function MapService.start()
 
 	Players.PlayerRemoving:Connect(function(player)
 		obbyStarts[player] = nil
+		obbyProgress[player] = nil
 		found[player] = nil
 		lastTouch[player] = nil
 		muted[player] = nil
