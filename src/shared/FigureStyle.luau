@@ -4,12 +4,12 @@
 	Decides what each Brainrot's 3D figure looks like: body shape, eyes,
 	mouth, limbs and tier accessories. Pure data, so it is the same on every
 	client and testable outside Roblox. The client builds the parts from it
-	(src/client/BrainrotFigure.luau).
+	(src/client/BrainrotFigure).
 
 	Shape details come from a hash of the Id, so each Brainrot always looks
 	the same, and neighbours in the roster still look different. Accessories
 	come from the tier, so rarer Brainrots look rarer:
-	  Epic          antennae
+	  Epic          sparkles
 	  Legendary     crown, glow
 	  Mythic        crown, glow, wings
 	  Transcendent  halo, wings, glow, shimmering shell

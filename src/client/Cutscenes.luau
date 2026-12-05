@@ -388,6 +388,17 @@ end
 -- Result card
 ---------------------------------------------------------------------------
 
+-- While a window (inventory, settings, store, forge) is open, results show as a
+-- small card at the top of the screen instead of over the window.
+local COMPACT_SCALE = 0.62
+local cardBase = 1
+
+local function placeCard(compact: boolean)
+	cardBase = if compact then COMPACT_SCALE else 1
+	cardGroup.AnchorPoint = if compact then Vector2.new(0.5, 0) else Vector2.new(0.5, 0.5)
+	cardGroup.Position = if compact then UDim2.new(0.5, 0, 0, 2) else UDim2.fromScale(0.5, 0.38)
+end
+
 local function setCardItem(item: Brainrot, hidden: boolean?)
 	local tier = tierInfo(item)
 	if hidden then
@@ -417,7 +428,7 @@ local function hideCardLater(delay: number)
 	task.delay(delay, function()
 		if token == cardToken then
 			tween(cardGroup, 0.4, { GroupTransparency = 1 })
-			tween(cardScale, 0.4, { Scale = 0.92 })
+			tween(cardScale, 0.4, { Scale = 0.92 * cardBase })
 			tween(cardPortrait.Viewport, 0.4, { ImageTransparency = 1 })
 		end
 	end)
@@ -443,8 +454,8 @@ end
 local function finalizeCard(item: Brainrot, result: any, hold: number)
 	showCard()
 	setCardItem(item)
-	cardScale.Scale = 1.25
-	tween(cardScale, 0.45, { Scale = 1 }, Enum.EasingStyle.Back)
+	cardScale.Scale = 1.25 * cardBase
+	tween(cardScale, 0.45, { Scale = cardBase }, Enum.EasingStyle.Back)
 	cardPortrait:set(item)
 	cardPortrait.Viewport.ImageTransparency = 0
 	cardPortraitScale.Scale = 0.4
@@ -466,8 +477,8 @@ end
 
 local function spin(final: Brainrot, duration: number, hideFinal: boolean)
 	showCard()
-	cardScale.Scale = 0.7
-	tween(cardScale, 0.3, { Scale = 1 }, Enum.EasingStyle.Back)
+	cardScale.Scale = 0.7 * cardBase
+	tween(cardScale, 0.3, { Scale = cardBase }, Enum.EasingStyle.Back)
 
 	local elapsed = 0
 	local interval = 0.035
@@ -488,7 +499,7 @@ local function spin(final: Brainrot, duration: number, hideFinal: boolean)
 	if hideFinal then
 		-- Something big is coming: the card glows in the star's colour and swells.
 		tween(cardStroke, 0.25, { Thickness = 6, Transparency = 0 })
-		tween(cardScale, 0.3, { Scale = 1.15 }, Enum.EasingStyle.Back)
+		tween(cardScale, 0.3, { Scale = 1.15 * cardBase }, Enum.EasingStyle.Back)
 	end
 	task.wait(0.3)
 end
@@ -992,6 +1003,11 @@ end
 -- Public
 ---------------------------------------------------------------------------
 
+-- Set by the client bootstrap: true while a window covers the middle of the screen.
+Cutscenes.panelOpen = function(): boolean
+	return false
+end
+
 -- Plays the full presentation for one roll result. Yields until finished.
 function Cutscenes.play(result: any, forceQuick: boolean?)
 	local item = BrainrotData.ById[result.Id]
@@ -1000,6 +1016,15 @@ function Cutscenes.play(result: any, forceQuick: boolean?)
 	end
 	local quick = result.Quick or forceQuick == true
 	local kind = item.Cutscene
+
+	-- A window is open (e.g. changing settings while Auto Roll runs): just a
+	-- small card up top. Only the rarest pulls still get their full cutscene.
+	local compact = Cutscenes.panelOpen() and kind ~= "Global"
+	placeCard(compact)
+	if compact then
+		finalizeCard(item, result, 1.2)
+		return
+	end
 
 	if kind == "None" then
 		if quick then

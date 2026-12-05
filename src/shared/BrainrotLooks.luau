@@ -4,14 +4,15 @@
 	Picks each Brainrot's 3D design from its name: which creature it is (the
 	shark in sneakers, the log with a bat, the toilet head, the calculator...),
 	what it wears, and any number it shows. The client builds the model from
-	this (src/client/BrainrotFigure.luau). Pure data, tested in
+	this (src/client/BrainrotFigure). Pure data, tested in
 	tests/specs/BrainrotLooks.spec.luau.
 
-	Rules are checked in order, first match wins, against the lower-case name.
-	Famous people become a "Noggin": a big-headed meme guy whose outfit, skin
-	and accessories vary. Names that match nothing become a "Hybrid": an
-	absurd meme creature with an animal head, a fruit or object body and
-	sneakers (or wheels, or a jet), picked from the name so it never changes.
+	Slang words and famous people become a "Mascot": the shared round chibi
+	body with a design that acts out the name (Fanum Tax steals fries with a
+	fork, Touch Grass stands on grass, L Ratio holds up an "L"). The rarest
+	Brainrots (1 in a million and up) are "Legends", each a one-off showpiece.
+	Everything else is matched by the rules below, first match wins, against
+	the lower-case name.
 ]]
 
 local BrainrotData = require(script.Parent.BrainrotData)
@@ -20,8 +21,7 @@ local FigureStyle = require(script.Parent.FigureStyle)
 type Brainrot = BrainrotData.Brainrot
 
 export type Kind =
-	"Noggin"
-	| "Chad"
+	"Chad"
 	| "Npc"
 	| "Toilet"
 	| "Shark"
@@ -50,7 +50,8 @@ export type Kind =
 	| "Orb"
 	| "Number"
 	| "Ghost"
-	| "Hybrid"
+	| "Mascot"
+	| "Legend"
 
 export type Accessory = "Sunglasses" | "Crown" | "ChefHat" | "Headset" | "Horns" | "Chain" | "Cap" | "TopHat" | "Mic" | "Money"
 
@@ -67,16 +68,49 @@ export type Look = {
 local BrainrotLooks = {}
 
 BrainrotLooks.KINDS = {
-	"Noggin", "Chad", "Npc", "Toilet", "Shark", "Log", "CrocPlane", "TreeMonkey", "Cup", "Ballerina",
+	"Chad", "Npc", "Toilet", "Shark", "Log", "CrocPlane", "TreeMonkey", "Cup", "Ballerina",
 	"ElephantCactus", "BananaMonkey", "Blob", "Ogre", "Frog", "Pig", "Rat", "Dog", "Cat", "Bear",
 	"Gorilla", "Wolf", "Screen", "Calculator", "SlotMachine", "Eye", "Flame", "Orb", "Number", "Ghost",
-	"Hybrid",
+	"Mascot", "Legend",
 } :: { Kind }
 
--- Parts a Hybrid is put together from. Its Variant is "Head/Body/Legs".
-BrainrotLooks.HYBRID_HEADS = { "Cat", "Dog", "Frog", "Duck", "Monkey", "Shark", "Croc", "Hippo" }
-BrainrotLooks.HYBRID_BODIES = { "Watermelon", "Pineapple", "Strawberry", "Avocado", "Burger", "Can", "Teapot", "Rocket" }
-BrainrotLooks.HYBRID_LEGS = { "Sneakers", "Tripod", "Sandals", "Wheels", "Hover" }
+-- Slang and people: a Mascot design per Brainrot id (see BrainrotFigure/Mascots).
+BrainrotLooks.MASCOTS = {
+	rizz = "Rizz", bro = "Bro", sus = "Sus", bet = "Bet", cap = "Cap", fr = "Fr", ong = "Ong",
+	bruh = "Bruh", blud = "Blud", yeet = "Yeet", jit = "Jit", ohio_citizen = "OhioCitizen", yap = "Yap",
+	goofy_ahh = "Goofy", zesty = "Zesty", cheugy = "Cheugy", sus_impostor = "Impostor", simp = "Simp",
+	meaning_of_brainrot = "Brain", delulu = "Delulu", slay = "Slay", l_ratio = "LRatio",
+	stack_of_rizz = "StackOfRizz", w_mans = "WMans", tweaking = "Tweaking", touch_grass = "TouchGrass",
+	drip = "Drip", chronically_online = "Online", fanum_tax = "FanumTax", glazing = "Glazing",
+	gyatt = "Gyatt", mlg_pro = "MLG", quadruple_yap = "QuadYap", rizz_emergency = "RizzEmergency",
+	cyberpunk_ohio = "Cyberpunk", mile_long_yap_session = "YapSession", english_or_spanish = "EnglishOrSpanish",
+	tiktok_rizz_party = "Party", negative_aura = "NegativeAura", locked_in = "LockedIn",
+	unspoken_rizz = "UnspokenRizz", king_of_ohio = "KingOfOhio", fanum_ultimate_taxer = "UltimateTaxer",
+	ohio_final_boss = "FinalBoss", meme_lord_overdrive = "MemeLord", eternal_yap = "EternalYap",
+	five_star_wanted_level_in_ohio = "Wanted", crashing_out = "CrashingOut",
+	-- Famous people
+	kobe = "Kobe", kai_cenat = "Streamer", ishowspeed = "Speed", caseoh = "CaseOh", duke_dennis = "Duke",
+	baby_gronk = "Gronk", livvy_dunne = "Gymnast", rizzler = "Rizzler", quandale_dingle = "Quandale",
+	chill_guy = "ChillGuy", low_taper_fade = "Taper", jenny_s_rizz = "Jenny", snoop_dogg_smoke_aura = "Snoop",
+	rickroll = "Rick", ultra_instinct_shaggy = "Shaggy", megamind_no_bitches = "BigBrain",
+	symphony_of_the_rizzler = "Maestro",
+} :: { [string]: string }
+
+-- Brainrots this rare are Legends: one-off showpiece models (BrainrotFigure/Legends).
+BrainrotLooks.LEGEND_FROM = 1_000_000
+
+BrainrotLooks.LEGENDS = {
+	matrix_code_rizz_dll = "Matrix", half_bit_limit = "Glitch", trinity_of_brainrot = "Trinity",
+	hyper_specific_cosmic_joke = "Jester", demon_core_of_grimace = "DemonCore", lucky_seven_overlord = "SlotTitan",
+	lost_number_of_the_void = "Void", final_countdown = "Countdown", brainrot_singularity = "BlackHole",
+	stairway_to_brainrot_heaven = "Stairway", celestial_mewing_monarch = "Monarch",
+	forbidden_meme_singularity = "BlackHole", sovereign_of_the_backrooms = "Backrooms",
+	cursed_nice_apocalypse = "Apocalypse", omniversal_ohio_overlord = "OhioOverlord", the_grand_sequence = "Sequence",
+	pi_architect_of_the_universe = "PiArchitect", true_gamer_god = "GamerGod", jackpot_of_the_multiverse = "SlotTitan",
+	the_ultimate_brainrot_omega = "Omega", ["32_bit_integer_limit_system_crash"] = "SystemCrash",
+	the_forbidden_equation = "Equation", ten_billion_years_of_mewing = "AncientChad",
+	galactic_meme_overlord = "Galactic", error_0xdeadbeef_creator_of_reality = "Creator",
+} :: { [string]: string }
 
 BrainrotLooks.MAX_ACCESSORIES = 3
 
@@ -115,7 +149,7 @@ local KIND_RULES: { Rule } = {
 	{ Patterns = { "calculator" }, Kind = "Calculator" },
 	{ Patterns = { "slot machine", "casino", "jackpot", "lucky seven" }, Kind = "SlotMachine" },
 	{
-		Patterns = { "l33t", "h4x0r", "matrix", "%.exe", "%.dll", "glitch", "error", "integer", "overflow", "%-bit", "byte", "crash", "not found" },
+		Patterns = { "l33t", "h4x0r", "matrix", "%.exe", "%.dll", "glitch", "error", "integer", "overflow", "%-bit", "byte", "system crash", "not found" },
 		Kind = "Screen",
 		Variant = "Computer",
 	},
@@ -136,19 +170,11 @@ local KIND_RULES: { Rule } = {
 		Kind = "Chad",
 	},
 	{ Patterns = { "npc", "beta", "noob", "unlucky" }, Kind = "Npc" },
-	-- Famous people stay people
-	{
-		Patterns = {
-			"kai cenat", "ishowspeed", "caseoh", "duke dennis", "baby gronk", "livvy", "kobe", "snoop",
-			"quandale", "shaggy", "megamind", "rizzler", "rickroll", "chill guy", "low taper", "jenny",
-		},
-		Kind = "Noggin",
-	},
 	-- Numbers
 	{
 		Patterns = {
 			"%d", "%f[%a]pi%f[%A]", "nice", "eci", "counting", "countdown", "sequen", "equation",
-			"constant", "euler", "meme number", "angel number", "six seven", "pi%-rot",
+			"constant", "euler", "meme number", "angel number", "six seven", "pi%-rot", "million",
 		},
 		Kind = "Number",
 	},
@@ -218,47 +244,24 @@ local function matchesAny(name: string, patterns: { string }): boolean
 	return false
 end
 
-function BrainrotLooks.kindFor(name: string): (Kind, string)
+function BrainrotLooks.kindFor(name: string, id: string?, rarity: number?): (Kind, string)
+	if id then
+		local legend = BrainrotLooks.LEGENDS[id]
+		if legend or (rarity and rarity >= BrainrotLooks.LEGEND_FROM) then
+			return "Legend", legend or "Galactic"
+		end
+		local mascot = BrainrotLooks.MASCOTS[id]
+		if mascot then
+			return "Mascot", mascot
+		end
+	end
 	local lower = string.lower(name)
 	for _, rule in KIND_RULES do
 		if matchesAny(lower, rule.Patterns) then
 			return rule.Kind, rule.Variant or ""
 		end
 	end
-	return "Hybrid", ""
-end
-
--- Hybrids take turns through the parts in roster order, so every head and
--- body is used about equally and Brainrots next to each other never match.
-local hybridIndex: { [string]: number }? = nil
-
-function BrainrotLooks.hybridVariant(id: string): string
-	local index: { [string]: number } = hybridIndex or {}
-	if not hybridIndex then
-		local count = 0
-		for _, other in BrainrotData.List do
-			local kind = BrainrotLooks.kindFor(other.Name)
-			if kind == "Hybrid" then
-				index[other.Id] = count
-				count += 1
-			end
-		end
-		hybridIndex = index
-	end
-	local i = index[id] or (FigureStyle.hash(id) % 997)
-	local heads, bodies, legs = BrainrotLooks.HYBRID_HEADS, BrainrotLooks.HYBRID_BODIES, BrainrotLooks.HYBRID_LEGS
-	local round = i // #heads
-	return table.concat({
-		heads[(i % #heads) + 1],
-		bodies[((3 * i + round) % #bodies) + 1],
-		legs[((2 * i + round) % #legs) + 1],
-	}, "/")
-end
-
--- The parts of a Hybrid, from its Variant ("Cat/Watermelon/Sneakers").
-function BrainrotLooks.hybridParts(variant: string): (string, string, string)
-	local head, body, legs = string.match(variant, "^(%a+)/(%a+)/(%a+)$")
-	return head or "Cat", body or "Watermelon", legs or "Sneakers"
+	return "Mascot", "Default"
 end
 
 function BrainrotLooks.labelFor(name: string): string?
@@ -291,7 +294,7 @@ function BrainrotLooks.accessoriesFor(name: string): { Accessory }
 end
 
 function BrainrotLooks.forItem(item: Brainrot): Look
-	local kind, variant = BrainrotLooks.kindFor(item.Name)
+	local kind, variant = BrainrotLooks.kindFor(item.Name, item.Id, item.Rarity)
 	local h = FigureStyle.hash(item.Id)
 	local label: string? = nil
 	if kind == "Number" or kind == "Screen" or kind == "Calculator" or kind == "SlotMachine" then
@@ -303,13 +306,11 @@ function BrainrotLooks.forItem(item: Brainrot): Look
 			label = "404"
 		end
 	end
-	if kind == "Hybrid" then
-		variant = BrainrotLooks.hybridVariant(item.Id)
-	end
-	local accessories = BrainrotLooks.accessoriesFor(item.Name)
+	-- Mascots and Legends wear what their design gives them.
+	local accessories = if kind == "Mascot" or kind == "Legend" then {} else BrainrotLooks.accessoriesFor(item.Name)
 	-- The crown is a tier accessory too; don't stack it under a halo.
 	local style = FigureStyle.forItem(item)
-	if style.Crown and not table.find(accessories, "Crown") and #accessories < BrainrotLooks.MAX_ACCESSORIES then
+	if style.Crown and kind ~= "Legend" and not table.find(accessories, "Crown") and #accessories < BrainrotLooks.MAX_ACCESSORIES then
 		table.insert(accessories, "Crown")
 	end
 	local look: any = {

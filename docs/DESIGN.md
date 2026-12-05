@@ -117,6 +117,11 @@ rare items without letting commons "overflow".
 | 100,000–9,999,999 | +7.4 s | Same, longer: 8-point star with a counter-rotating back star, growing UI + camera shake, screen particles themed by native biome, 3D particle burst at your character, server-wide chat message. |
 | 10,000,000+ | +14 s | Stage 1: letterbox, world desaturated and tinted, three scripted camera shots (low hero angle → side sweep → push-in) with 3D bursts. Stage 2: glitching star with RGB-split ghost copies, jitter and scanlines. Stage 3: double shatter, long reveal, theme music. Every server gets a global chat line and a sliding banner. |
 
+**While a panel is open** (Inventory, Store or Forge, e.g. checking settings
+during auto roll), results don't cover it: a small result card shows at the
+top of the screen instead, and the star cutscenes are skipped. Only Global
+rolls (1 in 10 million and rarer) still play in full.
+
 The stars are made only from UI frames (rays tapered with gradients, layered
 glow discs, a stroked core), so no image uploads are needed. Sounds are optional: set asset ids in
 `SOUNDS` at the top of `Cutscenes.luau` (Tick, Reveal, RareReveal, Riser,
@@ -150,7 +155,10 @@ It follows with a little lag, bobs, turns to face the camera, and has its name
 above it. When you roll one, a spinning 3D picture of it appears above the
 result card, and a bigger one appears in the star reveal.
 
-Every Brainrot has a built meme creature (`src/client/BrainrotFigure.luau`).
+Every Brainrot has a built 3D figure (`src/client/BrainrotFigure/`). They all
+share one smooth style from `Kit.luau`: rounded boxes, capsules, stretched
+spheres, big glossy eyes and round mitten hands, so the roster looks like one
+family.
 `src/shared/BrainrotLooks.luau` reads its name and picks what it is:
 
 - **Italian crew**, built to follow the original memes: blue shark on three
@@ -158,13 +166,19 @@ Every Brainrot has a built meme creature (`src/client/BrainrotFigure.luau`).
   plane with propellers and bombs, leafy monkey-faced creature with huge feet,
   coffee-cup ninja with two katanas, ballerina with a cappuccino head,
   elephant-headed cactus in sandals holding a clock, chimp in a peeled banana.
-- **Hybrids** (most slang names: Rizz, Bro, Sus, Yap...): an animal head (cat,
-  dog, frog, duck, monkey, shark, croc, hippo) on a fruit or object body
-  (watermelon, pineapple, strawberry, avocado, burger, can, teapot, rocket),
-  on sneakers, three legs, sandals, wheels or a jet. They take turns through
-  the parts, so no two look the same.
-- **People** (named after real people and characters): big-headed noggin,
-  chiselled chad, grey NPC (yellow noob).
+- **Mascots** (`Mascots.luau`, slang words and famous people): a round chibi
+  body acting out its name. Fanum Tax steals fries with a fork, Touch Grass
+  stands on grass, L Ratio and W Mans hold up an L and a W, Yap is all mouth
+  with speech bubbles, Simp has heart eyes and flowers, Locked In wears a
+  headset and holds a padlock, Ohio ones have a third eye and corn, Kobe has a
+  basketball and the number 24, Jenny holds up 8675309. Each one is listed in
+  `BrainrotLooks.MASCOTS`, and a test checks none is missing.
+- **Legends** (`Legends.luau`, everything rarer than 1 in a million): one-off
+  showpieces on a glowing pedestal, such as a black hole with an accretion
+  disc, a towering slot machine spilling coins, a matrix figure in code rain,
+  a crashed monitor surrounded by error windows, a six-winged Omega, a stone
+  chad statue cracked with light. Listed in `BrainrotLooks.LEGENDS`.
+- **People** not in the mascot list: chiselled chad, grey NPC (yellow noob).
 - **Creatures**: toilet with a head, purple blob (with a shake), ogre, frog,
   pig in a suit, rat, dog, cat in a floppy hat, bear, dabbing gorilla, wolf.
 - **Things**: camera / speaker / TV / computer heads on suits, calculator,
@@ -176,11 +190,12 @@ cap, top hat, mic, money). Colours come from the Brainrot's star colour.
 Every Brainrot is the same height (3.2 studs), except the extremely rare ones:
 from 1 in a million they grow, 2.5x at 1 in 10 million, up to 6x for the
 rarest. Their companion floats further out so it never swallows you.
-Rarer tiers also get extras from `src/shared/FigureStyle.luau`:
+Rarer tiers also get extras from `src/shared/FigureStyle.luau` (Legends keep
+their own look and only get the glow):
 
 | Tier | Extras |
 | --- | --- |
-| Epic | Antennae |
+| Epic | Sparkles round the head |
 | Legendary | Crown, glow |
 | Mythic | Crown, glow, wings |
 | Transcendent | Halo, glow, wings, shimmering shell |

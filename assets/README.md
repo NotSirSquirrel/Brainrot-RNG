@@ -8,6 +8,6 @@ To make the file:
 2. Right-click it and choose **Save to File…**.
 
 The model is used for that Brainrot's companion and roll picture, in place of the built figure.
-Brainrots without a model use the built figure from `src/client/BrainrotFigure.luau`.
+Brainrots without a model use the built figure from `src/client/BrainrotFigure/`.
 
 The figure's front is its -Z side, so make the model face -Z. Keep it about 3 studs tall.

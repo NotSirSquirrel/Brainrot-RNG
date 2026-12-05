@@ -31,6 +31,9 @@ end
 hud.OpenStore = function(passKey: string?)
 	Store.open(passKey)
 end
+Cutscenes.panelOpen = function(): boolean
+	return InventoryUI.isOpen() or Store.isOpen() or ForgeUI.isOpen()
+end
 
 ;(remotes:WaitForChild("StateSync") :: RemoteEvent).OnClientEvent:Connect(function(state)
 	hud:applyState(state)

@@ -59,44 +59,42 @@ return function(t: any, deps: any)
 		t.note(count .. " kinds across " .. #BrainrotData.List .. " Brainrots")
 	end)
 
-	t.it("turns slang names into varied hybrid creatures and keeps people as people", function()
-		local heads: { [string]: boolean } = {}
-		local bodies: { [string]: boolean } = {}
-		local legs: { [string]: boolean } = {}
-		local combos: { [string]: boolean } = {}
-		local hybrids, distinct = 0, 0
+	t.it("acts out slang names and people with their own mascot design", function()
+		for id, design in BrainrotLooks.MASCOTS do
+			t.check(BrainrotData.ById[id] ~= nil, "mascot for unknown Brainrot " .. id)
+			local item = BrainrotData.ById[id]
+			if item and item.Rarity < BrainrotLooks.LEGEND_FROM then
+				local look = BrainrotLooks.forItem(item)
+				t.eq(look.Kind, "Mascot", id)
+				t.eq(look.Variant, design, id)
+			end
+		end
+		local defaults = {}
 		for _, item in BrainrotData.List do
 			local look = BrainrotLooks.forItem(item)
-			if look.Kind == "Hybrid" then
-				hybrids += 1
-				local head, body, leg = BrainrotLooks.hybridParts(look.Variant)
-				t.check(table.find(BrainrotLooks.HYBRID_HEADS, head) ~= nil, item.Id .. " head " .. head)
-				t.check(table.find(BrainrotLooks.HYBRID_BODIES, body) ~= nil, item.Id .. " body " .. body)
-				t.check(table.find(BrainrotLooks.HYBRID_LEGS, leg) ~= nil, item.Id .. " legs " .. leg)
-				heads[head], bodies[body], legs[leg] = true, true, true
-				if not combos[look.Variant] then
-					distinct += 1
-				end
-				combos[look.Variant] = true
+			if look.Kind == "Mascot" and look.Variant == "Default" then
+				table.insert(defaults, item.Id)
 			end
 		end
-		local function count(set: { [string]: boolean }): number
-			local n = 0
-			for _ in set do
-				n += 1
-			end
-			return n
-		end
-		t.check(hybrids >= 30, "only " .. hybrids .. " hybrids")
-		t.check(count(heads) >= 7 and count(bodies) >= 7 and count(legs) >= 4, "hybrids don't use enough different parts")
-		t.check(distinct >= hybrids * 0.8, "too many hybrids look the same")
-		for _, name in { "Kai Cenat", "IShowSpeed", "Duke Dennis", "Baby Gronk" } do
-			local item = byName(name)
-			if item then
-				t.eq(BrainrotLooks.forItem(item).Kind, "Noggin", name)
+		t.eq(#defaults, 0, "Brainrots with no design of their own: " .. table.concat(defaults, ", "))
+	end)
+
+	t.it("makes every Brainrot rarer than 1 in a million a one-off Legend", function()
+		local designs: { [string]: boolean } = {}
+		for _, item in BrainrotData.List do
+			if item.Rarity >= BrainrotLooks.LEGEND_FROM then
+				local look = BrainrotLooks.forItem(item)
+				t.eq(look.Kind, "Legend", item.Id)
+				t.check(BrainrotLooks.LEGENDS[item.Id] ~= nil, item.Id .. " has no legend design")
+				designs[look.Variant] = true
 			end
 		end
-		t.note(hybrids .. " hybrids, " .. distinct .. " different")
+		local count = 0
+		for _ in designs do
+			count += 1
+		end
+		t.check(count >= 18, "only " .. count .. " legend designs")
+		t.note(count .. " legend designs")
 	end)
 
 	t.it("only draws labels it has segments for", function()
