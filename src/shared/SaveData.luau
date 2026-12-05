@@ -37,6 +37,10 @@ export type Saved = {
 		Equipped: string?,
 	},
 	Materials: { [string]: number }, -- found around the map, spent at the Forge
+	Daily: {
+		LastDay: number, -- Rewards.dayNumber of the last daily claim (0 = never)
+		Streak: number, -- days in a row, as of LastDay
+	},
 }
 
 export type Lock = { Job: string, At: number }
@@ -66,6 +70,7 @@ function SaveData.empty(): Saved
 		},
 		Forge = { Owned = {}, Equipped = nil },
 		Materials = {},
+		Daily = { LastDay = 0, Streak = 0 },
 	}
 end
 
@@ -155,6 +160,11 @@ function SaveData.fromStored(raw: unknown): Saved
 				end
 			end
 		end
+	end
+	local daily = source.Daily
+	if type(daily) == "table" then
+		data.Daily.LastDay = count(daily.LastDay, MAX_NUMBER)
+		data.Daily.Streak = count(daily.Streak, 1e6)
 	end
 	return data
 end

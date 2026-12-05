@@ -11,7 +11,10 @@ local ForgeUI = require(script:WaitForChild("ForgeUI"))
 local MaterialClient = require(script:WaitForChild("MaterialClient"))
 local InventoryUI = require(script:WaitForChild("InventoryUI"))
 local MapClient = require(script:WaitForChild("MapClient"))
+local RewardsUI = require(script:WaitForChild("RewardsUI"))
 local RollHUD = require(script:WaitForChild("RollHUD"))
+local AmbientLife = require(script:WaitForChild("AmbientLife"))
+local BiomeVisuals = require(script:WaitForChild("BiomeVisuals"))
 local Store = require(script:WaitForChild("Store"))
 local Tags = require(script:WaitForChild("Tags"))
 
@@ -28,6 +31,9 @@ MaterialClient.start(remotes)
 ForgeUI.start(remotes)
 MaterialClient.onChanged(ForgeUI.applyMaterials)
 InventoryUI.start(remotes)
+RewardsUI.start(remotes)
+BiomeVisuals.start()
+AmbientLife.start()
 hud.OpenInventory = function()
 	InventoryUI.open(nil)
 end
@@ -35,7 +41,7 @@ hud.OpenStore = function(passKey: string?)
 	Store.open(passKey)
 end
 Cutscenes.panelOpen = function(): boolean
-	return InventoryUI.isOpen() or Store.isOpen() or ForgeUI.isOpen()
+	return InventoryUI.isOpen() or Store.isOpen() or ForgeUI.isOpen() or RewardsUI.isOpen()
 end
 
 ;(remotes:WaitForChild("StateSync") :: RemoteEvent).OnClientEvent:Connect(function(state)
@@ -93,6 +99,9 @@ if RunService:IsStudio() then
 			Store = Store,
 			MapClient = MapClient,
 			ForgeUI = ForgeUI,
+			RewardsUI = RewardsUI,
+			BiomeVisuals = BiomeVisuals,
+			Rewards = require(Shared:WaitForChild("Rewards")),
 			Materials = require(Shared:WaitForChild("Materials")),
 			InventoryUI = InventoryUI,
 			Storage = require(Shared:WaitForChild("Storage")),

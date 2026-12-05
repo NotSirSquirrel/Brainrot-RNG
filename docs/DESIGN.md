@@ -349,19 +349,48 @@ Gauntlets use `setGear`, and mega-potions use `queueSingleRollPotion`.
 
 ---
 
-## 6. Biomes (Built: cycle and odds; Next: lighting)
+## 6. Biomes (Built)
 
 Every 10–15 minutes the server switches to a different biome. The current
 biome and its end time are replicated as attributes on ReplicatedStorage.
 
-| Biome | Native boost | Pick weight | Look (next) |
+| Biome | Native boost | Pick weight | Look |
 | --- | --- | --- | --- |
 | Normal | — | 40 | Clear sky |
-| Ohio Fog | 5x | 14 | Dense green-grey fog, sodium lamps |
-| Sigma Eclipse | 8x | 10 | Dark sky, golden corona, rim light |
+| Ohio Fog | 5x | 14 | Dense green-grey fog, drifting mist |
+| Sigma Eclipse | 8x | 10 | Dark golden evening sky, rising embers |
 | Grimace Storm | 6x | 12 | Purple rain, lightning flashes |
-| brainrot.exe Glitch | 10x | 8 | Datamosh skybox, flickering terrain, RGB fog |
-| Brainrot Rave | 7x | 16 | Hue-cycling sky, strobe lights, bass pulses |
+| brainrot.exe Glitch | 10x | 8 | Washed-out colours, RGB flickers, floating pixels |
+| Brainrot Rave | 7x | 16 | Night time, colour-cycling light, confetti |
+
+**BiomeVisuals** (client) fades the sky, light, fog and colour grade into the
+new biome over 4 s and starts its weather in two invisible boxes that follow
+the camera (rain/confetti/pixels above, mist/embers around). It is purely
+local. **AmbientLife** (client) adds butterflies over the meadows and the
+Blossom Garden, glowing wisps in the Crystal Grove and dragonflies at the
+pond; they only move when the camera is near. Companions blink, and every few
+seconds do a hop with a spin.
+
+---
+
+## 6d. Rewards and friends (Built)
+
+Reasons to come back, stay longer and bring friends. Data in
+`src/shared/Rewards.luau`, handed out by **RewardsService**, shown by
+**RewardsUI** (INVITE, DAILY and GIFTS buttons on the left, one Rewards window).
+
+- **Daily streak**: claim once per UTC day. Coming back the next day grows
+  the streak, missing a day resets it to Day 1. Seven reward cards repeat;
+  Day 7 is the big one ($5000, rare materials, x2 luck for 15 min). The
+  streak and last claim day are saved (`Daily` in the save).
+- **Playtime gifts**: 8 presents unlock at 2, 5, 10, 15, 25, 40, 60 and 90
+  minutes of one session. Cash, materials and timed luck. Per visit.
+- **Friend boost**: every Roblox friend in your server gives +10% luck, up
+  to +50%. Counted on the server (`IsFriendsWithAsync`, cached) and added as
+  a "Friends" gear slot, so it shows in the luck pill.
+- **Invite**: the INVITE button opens Roblox's invite prompt. When a friend
+  joins from your invite (`GetJoinData().ReferredByPlayerId`) while you're in
+  the server, you get $500 and +50% luck for 10 minutes.
 
 ---
 
@@ -387,7 +416,7 @@ The catalog lives in `src/shared/Gamepasses.luau` and the README has the price t
 ## 6c. Saving (Built)
 
 - **What's saved**: Rolls, Brainrots (with copies), equipped Brainrot, cash,
-  storage level, settings, forged gauntlets and materials. Luck buffs and secrets are
+  storage level, settings, forged gauntlets, materials and the daily streak. Luck buffs and secrets are
   per-visit and aren't saved.
 - **DataService** (server) is the only code that touches DataStores. Other
   services call `DataService.load(player)` on join and register a provider that
@@ -430,7 +459,7 @@ both sides.
 
 ## Next up
 1. Inventory filters and search.
-2. Biome lighting presets on the client.
+2. Daily quests (roll N times, collect N materials) on the Rewards window.
 3. Plots, steal system, pickups.
 4. Workshop UI and recipes.
 5. Asset pass: sound ids, animations, meme models.

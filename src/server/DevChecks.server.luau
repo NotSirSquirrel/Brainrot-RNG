@@ -28,6 +28,7 @@ local GamepassService = require(Server:WaitForChild("Services"):WaitForChild("Ga
 local MapService = require(Server:WaitForChild("Services"):WaitForChild("MapService"))
 local ForgeService = require(Server:WaitForChild("Services"):WaitForChild("ForgeService"))
 local MaterialService = require(Server:WaitForChild("Services"):WaitForChild("MaterialService"))
+local RewardsService = require(Server:WaitForChild("Services"):WaitForChild("RewardsService"))
 local RateLimit = require(Server:WaitForChild("Util"):WaitForChild("RateLimit"))
 
 local Tests = ServerStorage:WaitForChild("Tests")
@@ -54,6 +55,8 @@ local function runAll(player: Player): TestKit.Results
 		Materials = require(Shared:WaitForChild("Materials")),
 		Storage = require(Shared:WaitForChild("Storage")),
 		SaveData = require(Shared:WaitForChild("SaveData")),
+		Rewards = require(Shared:WaitForChild("Rewards")),
+		RewardsService = RewardsService,
 		RollService = RollService,
 		GamepassService = GamepassService,
 		MapService = MapService,

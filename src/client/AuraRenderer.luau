@@ -56,6 +56,10 @@ local GOD_FX_RADIUS = 80
 -- behind). Bigger ones float further out so they never swallow their owner.
 local COMPANION_OFFSET = Vector3.new(2.6, 1.4, 4)
 
+local HOP_EVERY = 7 -- seconds between the companion's happy hops
+local HOP_TIME = 0.7
+local HOP_HEIGHT = 1.3
+
 local function companionOffset(model: Model): Vector3
 	local _, extents = model:GetBoundingBox()
 	local radius = math.max(extents.X, extents.Z) / 2
@@ -104,6 +108,8 @@ type Aura = {
 	Model: Model?,
 	ModelCFrame: CFrame?,
 	ModelOffset: Vector3,
+	Eyes: { BasePart }, -- hidden for a blink now and then
+	BlinkAt: number,
 	Root: BasePart,
 	Time: number,
 }
@@ -233,6 +239,8 @@ local function buildAura(character: Model, item: Brainrot)
 		Light = nil,
 		Model = nil,
 		ModelOffset = COMPANION_OFFSET,
+		Eyes = {},
+		BlinkAt = 0,
 		Root = root,
 		Time = math.random() * 10,
 	}
@@ -488,6 +496,12 @@ local function buildAura(character: Model, item: Brainrot)
 	aura.Model = model
 	aura.ModelCFrame = start
 	aura.ModelOffset = offset
+	for _, child in model:GetDescendants() do
+		if child:IsA("BasePart") and (child.Name == "EyeWhite" or child.Name == "Pupil") then
+			table.insert(aura.Eyes, child)
+		end
+	end
+	aura.BlinkAt = os.clock() + 2 + math.random() * 3
 
 	if character == Players.LocalPlayer.Character then
 		applyAnimations(character, item)
@@ -616,7 +630,37 @@ local function step(dt: number)
 			local facing = if look.Magnitude > 0.1 then CFrame.lookAt(position, position + look.Unit) else CFrame.new(position)
 			local cframe = CFrame.new(position) * current.Rotation:Lerp(facing.Rotation, alpha)
 			aura.ModelCFrame = cframe
-			companion:PivotTo(cframe * CFrame.Angles(math.sin(t * 1.7) * 0.06, 0, math.sin(t * 1.3) * 0.08))
+			-- Blink: the eyes close for a moment every few seconds.
+			local clockNow = os.clock()
+			if #aura.Eyes > 0 and clockNow >= aura.BlinkAt then
+				aura.BlinkAt = clockNow + 2.5 + math.random() * 3.5
+				for _, eye in aura.Eyes do
+					eye.LocalTransparencyModifier = 1
+				end
+				local eyes = aura.Eyes
+				task.delay(0.12, function()
+					for _, eye in eyes do
+						eye.LocalTransparencyModifier = 0
+					end
+				end)
+			end
+			-- Every few seconds: a happy hop with a full spin.
+			local seed = #item.Id * 1.37
+			local phase = (t + seed) % HOP_EVERY
+			local hop, spin = 0, 0
+			if phase < HOP_TIME then
+				local k = phase / HOP_TIME
+				hop = math.sin(k * math.pi) * HOP_HEIGHT
+				spin = (1 - (1 - k) ^ 3) * math.pi * 2
+			end
+			-- Lean into the run when following its owner.
+			local speed = (position - current.Position).Magnitude / math.max(dt, 1 / 240)
+			local lean = math.clamp(speed / 40, 0, 1) * 0.22
+			companion:PivotTo(
+				cframe
+					* CFrame.new(0, hop, 0)
+					* CFrame.Angles(math.sin(t * 1.7) * 0.06 - lean, spin, math.sin(t * 1.3) * 0.08)
+			)
 		end
 
 		if STYLES[item.Tier].God then

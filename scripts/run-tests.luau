@@ -100,6 +100,7 @@ local deps = {
 	Materials = fakeRequire(shared.Materials),
 	Storage = fakeRequire(shared.Storage),
 	SaveData = fakeRequire(shared.SaveData),
+	Rewards = fakeRequire(shared.Rewards),
 }
 
 local results = TestKit.newResults()

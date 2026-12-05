@@ -583,6 +583,82 @@ return function(t: any, deps: any)
 		end)
 	end)
 
+	t.describe("rewards", function()
+		local RewardsUI = deps.RewardsUI
+		local Rewards = deps.Rewards
+
+		t.it("has invite, daily and gift buttons on screen, clear of the roll bar", function()
+			local viewport = workspace.CurrentCamera.ViewportSize
+			local bMin, bMax = rectOf(hud.Root)
+			for i, holder in RewardsUI._test.getSideButtons() do
+				local min, max = rectOf(holder)
+				t.check(min.X >= 0 and min.Y >= 0 and max.X <= viewport.X and max.Y <= viewport.Y, "side button " .. i .. " off-screen")
+				local overlaps = min.X < bMax.X and max.X > bMin.X and min.Y < bMax.Y and max.Y > bMin.Y
+				t.check(not overlaps, "side button " .. i .. " overlaps the roll bar")
+				for _, label in holder:GetDescendants() do
+					if label:IsA("TextLabel") and label.Text ~= "" then
+						t.check(label.TextFits, "side button text cut off: " .. label.Text)
+					end
+				end
+			end
+		end)
+
+		t.it("opens the rewards window on screen with every card inside", function()
+			t.eq(#RewardsUI._test.getDayCards(), #Rewards.DAILY)
+			t.eq(#RewardsUI._test.getGiftCards(), #Rewards.GIFTS)
+			RewardsUI.open()
+			frames(40)
+			local viewport = workspace.CurrentCamera.ViewportSize
+			local pMin, pMax = rectOf(RewardsUI._test.getPanel())
+			t.check(
+				pMin.X >= 0 and pMin.Y >= 0 and pMax.X <= viewport.X and pMax.Y <= viewport.Y,
+				string.format("rewards panel is off-screen in a %dx%d window", viewport.X, viewport.Y)
+			)
+			local cards = {}
+			for _, card in RewardsUI._test.getDayCards() do
+				table.insert(cards, card)
+			end
+			for _, card in RewardsUI._test.getGiftCards() do
+				table.insert(cards, card)
+			end
+			for i, card in cards do
+				local min, max = rectOf(card.Holder)
+				t.check(min.X >= pMin.X and min.Y >= pMin.Y and max.X <= pMax.X and max.Y <= pMax.Y, "reward card " .. i .. " spills out of the panel")
+				for _, label in card.Holder:GetDescendants() do
+					if label:IsA("TextLabel") and label.Visible and label.Text ~= "" then
+						t.check(label.TextFits, "reward text cut off: " .. label.Text)
+					end
+				end
+			end
+			RewardsUI.close()
+			frames(20)
+			t.check(not RewardsUI.isOpen(), "rewards window still open")
+		end)
+	end)
+
+	t.describe("biome looks", function()
+		local BiomeVisuals = deps.BiomeVisuals
+		t.it("switches every biome's look on and back off", function()
+			local Lighting = game:GetService("Lighting")
+			local before = BiomeVisuals.current()
+			local camera = workspace.CurrentCamera
+			t.check(camera:FindFirstChild("BiomeWeather") ~= nil, "no weather rig on the camera")
+			for _, name in BrainrotData.BiomeOrder do
+				BiomeVisuals.preview(name)
+				frames(3)
+				t.eq(BiomeVisuals.current(), name)
+			end
+			BiomeVisuals.preview("GrimaceStorm")
+			frames(3)
+			local rain = camera:FindFirstChild("BiomeWeather")
+			local emitter = rain and rain:FindFirstChild("Rain")
+			t.check(emitter ~= nil and (emitter :: ParticleEmitter).Enabled, "no rain in the storm")
+			BiomeVisuals.preview(before)
+			frames(3)
+			t.check(Lighting:FindFirstChild("BiomeGrade") ~= nil, "no biome colour grade")
+		end)
+	end)
+
 	t.describe("assets", function()
 		t.it("lists missing optional assets", function()
 			local missing = {}

@@ -246,6 +246,20 @@ function MaterialService.spend(player: Player, cost: Bag?): boolean
 	return true
 end
 
+-- Adds `gift` to the bag (daily rewards, playtime gifts), capped at MAX.
+function MaterialService.give(player: Player, gift: Bag?)
+	if not gift then
+		return
+	end
+	local state = stateFor(player)
+	for key, n in gift do
+		if Materials.ByKey[key] and type(n) == "number" and n > 0 then
+			state.Bag[key] = math.min(Materials.MAX, (state.Bag[key] or 0) + math.floor(n))
+		end
+	end
+	sync(player)
+end
+
 MaterialService._test = {
 	-- Studio checks: swap in a test bag; returns the real one to put back.
 	swapBag = function(player: Player, bag: Bag): Bag

@@ -31,6 +31,9 @@ local BUFF_LABELS: { [string]: string } = {
 	ObbyHard = "Hard Obby",
 	RizzPotion = "Rizz Potion",
 	StealBoost = "Steal Boost",
+	DailyLuck = "Daily Reward",
+	GiftLuck = "Playtime Gift",
+	InviteLuck = "Invite Bonus",
 }
 
 local RollHUD = {}
