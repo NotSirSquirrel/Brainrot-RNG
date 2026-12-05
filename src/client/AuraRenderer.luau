@@ -52,8 +52,19 @@ local TEX_FIRE = "rbxasset://textures/particles/fire_main.dds"
 local MAX_HIGHLIGHTS = 24
 local GOD_FX_RADIUS = 80
 
--- Where the companion floats, relative to its owner's root (+Z is behind).
+-- Where a normal-sized companion floats, relative to its owner's root (+Z is
+-- behind). Bigger ones float further out so they never swallow their owner.
 local COMPANION_OFFSET = Vector3.new(2.6, 1.4, 4)
+
+local function companionOffset(model: Model): Vector3
+	local _, extents = model:GetBoundingBox()
+	local radius = math.max(extents.X, extents.Z) / 2
+	return Vector3.new(
+		math.max(COMPANION_OFFSET.X, 1.2 + radius),
+		math.max(COMPANION_OFFSET.Y, extents.Y / 2 - 1.2),
+		math.max(COMPANION_OFFSET.Z, 2.4 + radius)
+	)
+end
 local COMPANION_FOLLOW = 7 -- higher = snappier
 
 type Style = {
@@ -92,6 +103,7 @@ type Aura = {
 	Light: PointLight?,
 	Model: Model?,
 	ModelCFrame: CFrame?,
+	ModelOffset: Vector3,
 	Root: BasePart,
 	Time: number,
 }
@@ -220,6 +232,7 @@ local function buildAura(character: Model, item: Brainrot)
 		Highlight = nil,
 		Light = nil,
 		Model = nil,
+		ModelOffset = COMPANION_OFFSET,
 		Root = root,
 		Time = math.random() * 10,
 	}
@@ -445,7 +458,8 @@ local function buildAura(character: Model, item: Brainrot)
 
 	-- The Brainrot itself, floating behind its owner, with its name over it.
 	local model = BrainrotFigure.build(item)
-	local start = root.CFrame * CFrame.new(COMPANION_OFFSET)
+	local offset = companionOffset(model)
+	local start = root.CFrame * CFrame.new(offset)
 	model:PivotTo(start)
 	local anchor = model.PrimaryPart
 	if anchor then
@@ -473,6 +487,7 @@ local function buildAura(character: Model, item: Brainrot)
 	model.Parent = folder
 	aura.Model = model
 	aura.ModelCFrame = start
+	aura.ModelOffset = offset
 
 	if character == Players.LocalPlayer.Character then
 		applyAnimations(character, item)
@@ -590,7 +605,7 @@ local function step(dt: number)
 		local current = aura.ModelCFrame
 		if companion and current then
 			-- Trail behind the owner, bob, and turn to face the camera.
-			local target = (rootCFrame * CFrame.new(COMPANION_OFFSET)).Position + Vector3.new(0, math.sin(t * 2.2) * 0.35, 0)
+			local target = (rootCFrame * CFrame.new(aura.ModelOffset)).Position + Vector3.new(0, math.sin(t * 2.2) * 0.35, 0)
 			local alpha = 1 - math.exp(-COMPANION_FOLLOW * dt)
 			local position = current.Position:Lerp(target, alpha)
 			if (position - target).Magnitude > 40 then

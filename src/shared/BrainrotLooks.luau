@@ -8,8 +8,10 @@
 	tests/specs/BrainrotLooks.spec.luau.
 
 	Rules are checked in order, first match wins, against the lower-case name.
-	Names that match nothing become a "Noggin": a big-headed meme guy whose
-	outfit, skin and accessories still vary.
+	Famous people become a "Noggin": a big-headed meme guy whose outfit, skin
+	and accessories vary. Names that match nothing become a "Hybrid": an
+	absurd meme creature with an animal head, a fruit or object body and
+	sneakers (or wheels, or a jet), picked from the name so it never changes.
 ]]
 
 local BrainrotData = require(script.Parent.BrainrotData)
@@ -48,6 +50,7 @@ export type Kind =
 	| "Orb"
 	| "Number"
 	| "Ghost"
+	| "Hybrid"
 
 export type Accessory = "Sunglasses" | "Crown" | "ChefHat" | "Headset" | "Horns" | "Chain" | "Cap" | "TopHat" | "Mic" | "Money"
 
@@ -67,7 +70,13 @@ BrainrotLooks.KINDS = {
 	"Noggin", "Chad", "Npc", "Toilet", "Shark", "Log", "CrocPlane", "TreeMonkey", "Cup", "Ballerina",
 	"ElephantCactus", "BananaMonkey", "Blob", "Ogre", "Frog", "Pig", "Rat", "Dog", "Cat", "Bear",
 	"Gorilla", "Wolf", "Screen", "Calculator", "SlotMachine", "Eye", "Flame", "Orb", "Number", "Ghost",
+	"Hybrid",
 } :: { Kind }
+
+-- Parts a Hybrid is put together from. Its Variant is "Head/Body/Legs".
+BrainrotLooks.HYBRID_HEADS = { "Cat", "Dog", "Frog", "Duck", "Monkey", "Shark", "Croc", "Hippo" }
+BrainrotLooks.HYBRID_BODIES = { "Watermelon", "Pineapple", "Strawberry", "Avocado", "Burger", "Can", "Teapot", "Rocket" }
+BrainrotLooks.HYBRID_LEGS = { "Sneakers", "Tripod", "Sandals", "Wheels", "Hover" }
 
 BrainrotLooks.MAX_ACCESSORIES = 3
 
@@ -127,6 +136,14 @@ local KIND_RULES: { Rule } = {
 		Kind = "Chad",
 	},
 	{ Patterns = { "npc", "beta", "noob", "unlucky" }, Kind = "Npc" },
+	-- Famous people stay people
+	{
+		Patterns = {
+			"kai cenat", "ishowspeed", "caseoh", "duke dennis", "baby gronk", "livvy", "kobe", "snoop",
+			"quandale", "shaggy", "megamind", "rizzler", "rickroll", "chill guy", "low taper", "jenny",
+		},
+		Kind = "Noggin",
+	},
 	-- Numbers
 	{
 		Patterns = {
@@ -208,7 +225,40 @@ function BrainrotLooks.kindFor(name: string): (Kind, string)
 			return rule.Kind, rule.Variant or ""
 		end
 	end
-	return "Noggin", ""
+	return "Hybrid", ""
+end
+
+-- Hybrids take turns through the parts in roster order, so every head and
+-- body is used about equally and Brainrots next to each other never match.
+local hybridIndex: { [string]: number }? = nil
+
+function BrainrotLooks.hybridVariant(id: string): string
+	local index: { [string]: number } = hybridIndex or {}
+	if not hybridIndex then
+		local count = 0
+		for _, other in BrainrotData.List do
+			local kind = BrainrotLooks.kindFor(other.Name)
+			if kind == "Hybrid" then
+				index[other.Id] = count
+				count += 1
+			end
+		end
+		hybridIndex = index
+	end
+	local i = index[id] or (FigureStyle.hash(id) % 997)
+	local heads, bodies, legs = BrainrotLooks.HYBRID_HEADS, BrainrotLooks.HYBRID_BODIES, BrainrotLooks.HYBRID_LEGS
+	local round = i // #heads
+	return table.concat({
+		heads[(i % #heads) + 1],
+		bodies[((3 * i + round) % #bodies) + 1],
+		legs[((2 * i + round) % #legs) + 1],
+	}, "/")
+end
+
+-- The parts of a Hybrid, from its Variant ("Cat/Watermelon/Sneakers").
+function BrainrotLooks.hybridParts(variant: string): (string, string, string)
+	local head, body, legs = string.match(variant, "^(%a+)/(%a+)/(%a+)$")
+	return head or "Cat", body or "Watermelon", legs or "Sneakers"
 end
 
 function BrainrotLooks.labelFor(name: string): string?
@@ -252,6 +302,9 @@ function BrainrotLooks.forItem(item: Brainrot): Look
 		if not label and kind == "Screen" and variant == "Computer" then
 			label = "404"
 		end
+	end
+	if kind == "Hybrid" then
+		variant = BrainrotLooks.hybridVariant(item.Id)
 	end
 	local accessories = BrainrotLooks.accessoriesFor(item.Name)
 	-- The crown is a tier accessory too; don't stack it under a halo.

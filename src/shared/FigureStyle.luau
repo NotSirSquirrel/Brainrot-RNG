@@ -24,7 +24,7 @@ export type MouthShape = "Smile" | "Grin" | "Shock"
 
 export type Style = {
 	Body: BodyShape,
-	Size: number, -- body width in studs
+	Size: number, -- figure height in studs (see FigureStyle.sizeFor)
 	Color: Color3,
 	Accent: Color3, -- limbs, wings
 	Eyes: number, -- 1, 2 or 3
@@ -46,16 +46,26 @@ local MOUTHS: { MouthShape } = { "Smile", "Grin", "Shock" }
 FigureStyle.BODIES = BODIES
 FigureStyle.MOUTHS = MOUTHS
 
--- Bigger figures for rarer tiers.
-local TIER_SIZE: { [string]: number } = {
-	Common = 2.2,
-	Uncommon = 2.4,
-	Epic = 2.6,
-	Legendary = 2.8,
-	Mythic = 3.0,
-	Transcendent = 3.2,
-}
-FigureStyle.TIER_SIZE = TIER_SIZE
+-- Every Brainrot is about the same size, except the extremely rare ones
+-- (1 in a million and rarer), which grow with their rarity: 1.5x at 1 in 1M,
+-- 2.5x at 1 in 10M, up to 6x at 1 in a trillion.
+FigureStyle.BASE_SIZE = 3.2
+FigureStyle.GIANT_FROM = 1_000_000
+
+function FigureStyle.scaleFor(rarity: number): number
+	if rarity < FigureStyle.GIANT_FROM then
+		return 1
+	end
+	local digits = math.log10(rarity)
+	if digits < 7 then
+		return 1.5 + (digits - 6)
+	end
+	return math.min(6, 2.5 + (digits - 7) * 0.7)
+end
+
+function FigureStyle.sizeFor(rarity: number): number
+	return FigureStyle.BASE_SIZE * FigureStyle.scaleFor(rarity)
+end
 
 -- djb2, kept in 32 bits so it is identical everywhere.
 function FigureStyle.hash(text: string): number
@@ -84,7 +94,7 @@ function FigureStyle.forItem(item: Brainrot): Style
 	local body: BodyShape = if bodyIndex == 1 then "Ball" elseif bodyIndex == 2 then "Block" else "Pillar"
 	local mouthIndex = pick(#MOUTHS, h, 11)
 	local mouth: MouthShape = if mouthIndex == 1 then "Smile" elseif mouthIndex == 2 then "Grin" else "Shock"
-	local size: number = TIER_SIZE[tier] or 2.2
+	local size = FigureStyle.sizeFor(item.Rarity)
 	local style: Style = {
 		Body = body,
 		Size = size,

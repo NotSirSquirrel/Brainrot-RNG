@@ -151,10 +151,18 @@ result card, and a bigger one appears in the star reveal.
 Every Brainrot has a built meme creature (`src/client/BrainrotFigure.luau`).
 `src/shared/BrainrotLooks.luau` reads its name and picks what it is:
 
-- **Italian crew**: shark in three sneakers, wooden log with a bat, crocodile
-  bomber plane, tree with a monkey face, ninja coffee cup with katanas,
-  ballerina with a cup head, elephant-headed cactus, monkey in a banana peel.
-- **People**: big-headed noggin, chiselled chad, grey NPC (yellow noob).
+- **Italian crew**, built to follow the original memes: blue shark on three
+  legs in sneakers, wide-eyed wooden log with a baseball bat, crocodile bomber
+  plane with propellers and bombs, leafy monkey-faced creature with huge feet,
+  coffee-cup ninja with two katanas, ballerina with a cappuccino head,
+  elephant-headed cactus in sandals holding a clock, chimp in a peeled banana.
+- **Hybrids** (most slang names: Rizz, Bro, Sus, Yap...): an animal head (cat,
+  dog, frog, duck, monkey, shark, croc, hippo) on a fruit or object body
+  (watermelon, pineapple, strawberry, avocado, burger, can, teapot, rocket),
+  on sneakers, three legs, sandals, wheels or a jet. They take turns through
+  the parts, so no two look the same.
+- **People** (named after real people and characters): big-headed noggin,
+  chiselled chad, grey NPC (yellow noob).
 - **Creatures**: toilet with a head, purple blob (with a shake), ogre, frog,
   pig in a suit, rat, dog, cat in a floppy hat, bear, dabbing gorilla, wolf.
 - **Things**: camera / speaker / TV / computer heads on suits, calculator,
@@ -163,7 +171,10 @@ Every Brainrot has a built meme creature (`src/client/BrainrotFigure.luau`).
 
 Names also add accessories (sunglasses, chef hat, headset, horns, gold chain,
 cap, top hat, mic, money). Colours come from the Brainrot's star colour.
-Rarer tiers get bigger, plus extras from `src/shared/FigureStyle.luau`:
+Every Brainrot is the same height (3.2 studs), except the extremely rare ones:
+from 1 in a million they grow, 2.5x at 1 in 10 million, up to 6x for the
+rarest. Their companion floats further out so it never swallows you.
+Rarer tiers also get extras from `src/shared/FigureStyle.luau`:
 
 | Tier | Extras |
 | --- | --- |

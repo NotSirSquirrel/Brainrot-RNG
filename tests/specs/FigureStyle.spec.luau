@@ -11,7 +11,7 @@ return function(t: any, deps: any)
 			t.check(table.find(FigureStyle.BODIES, style.Body) ~= nil, item.Id .. " body")
 			t.check(table.find(FigureStyle.MOUTHS, style.Mouth) ~= nil, item.Id .. " mouth")
 			t.check(style.Eyes >= 1 and style.Eyes <= 3, item.Id .. " eyes")
-			t.check(style.Size >= 2 and style.Size <= 3.5, item.Id .. " size")
+			t.check(style.Size >= FigureStyle.BASE_SIZE and style.Size <= FigureStyle.BASE_SIZE * 6, item.Id .. " size")
 			t.eq(style.Color, item.StarColor, item.Id .. " colour")
 		end
 	end)
@@ -46,13 +46,24 @@ return function(t: any, deps: any)
 		t.check(cyclopes > 0, "no one-eyed Brainrots")
 	end)
 
-	t.it("gives rarer tiers fancier accessories and bigger bodies", function()
-		local previousSize = 0
-		for _, tier in BrainrotData.Tiers do
-			local size = FigureStyle.TIER_SIZE[tier.Name]
-			t.check(size > previousSize, tier.Name .. " is not bigger than the tier below")
-			previousSize = size
+	t.it("keeps most Brainrots the same size and makes the extremely rare ones huge", function()
+		local previous = 0
+		for _, item in BrainrotData.List do
+			local size = FigureStyle.forItem(item).Size
+			if item.Rarity < FigureStyle.GIANT_FROM then
+				t.eq(size, FigureStyle.BASE_SIZE, item.Id .. " should be normal size")
+			else
+				t.check(size > FigureStyle.BASE_SIZE, item.Id .. " should be bigger than normal")
+			end
+			t.check(size >= previous, item.Id .. " is smaller than a commoner Brainrot")
+			previous = size
 		end
+		t.check(FigureStyle.scaleFor(1e7) >= 2.5, "1 in 10M should be at least 2.5x")
+		t.check(FigureStyle.scaleFor(999_999_999_999) >= 5.5, "the rarest should be about 6x")
+		t.eq(FigureStyle.scaleFor(1e15), 6)
+	end)
+
+	t.it("gives rarer tiers fancier accessories", function()
 		for _, item in BrainrotData.List do
 			local style = FigureStyle.forItem(item)
 			local order = BrainrotData.tierFor(item.Rarity).Order

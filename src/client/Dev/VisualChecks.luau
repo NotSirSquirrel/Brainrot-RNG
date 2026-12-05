@@ -341,7 +341,8 @@ return function(t: any, deps: any)
 				local pivot = model:GetPivot()
 				local offset = root.CFrame:PointToObjectSpace(pivot.Position)
 				t.check(offset.Z > 1.5, tier.Name .. " companion isn't behind its owner")
-				t.check((pivot.Position - root.Position).Magnitude < 10, tier.Name .. " companion is too far away")
+				local reach = 10 + aura.ModelOffset.Magnitude
+				t.check((pivot.Position - root.Position).Magnitude < reach, tier.Name .. " companion is too far away")
 				local toCamera = (camera.CFrame.Position - pivot.Position) * Vector3.new(1, 0, 1)
 				if toCamera.Magnitude > 1 then
 					t.check(pivot.LookVector:Dot(toCamera.Unit) > 0.5, tier.Name .. " companion isn't facing the camera")
