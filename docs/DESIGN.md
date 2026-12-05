@@ -19,6 +19,8 @@ Rojo project (`default.project.json`):
 | `src/server/init.server.luau` | ServerScriptService.Server | Bootstraps services |
 | `src/server/Services/RollService.luau` | ServerScriptService.Server | Rolls, luck, inventory, remotes, announcements |
 | `src/server/Services/BiomeService.luau` | ServerScriptService.Server | 10–15 minute biome cycle |
+| `src/server/Services/DataService.luau` | ServerScriptService.Server | Saving and loading progress (DataStores) |
+| `src/shared/SaveData.luau` | ReplicatedStorage.Shared | Save shape, clean-up, versions and the session lock |
 | `src/server/Util/RateLimit.luau` | ServerScriptService.Server | Per-player token buckets |
 | `src/client/init.client.luau` | StarterPlayerScripts.Client | Client bootstrap, roll queue |
 | `src/client/UIKit.luau` | StarterPlayerScripts.Client | Tweens, shadows, strokes, gradients, camera-shake mixer |
@@ -332,6 +334,28 @@ The catalog lives in `src/shared/Gamepasses.luau` and the README has the price t
 
 ---
 
+## 6c. Saving (Built)
+
+- **What's saved**: Rolls, Brainrots (with copies), equipped Brainrot, cash,
+  storage level, settings, and forged gauntlets. Luck buffs and secrets are
+  per-visit and aren't saved.
+- **DataService** (server) is the only code that touches DataStores. Other
+  services call `DataService.load(player)` on join and register a provider that
+  copies their live state into the save.
+- **When**: autosave about every 60 s (spread across players), on leave, and
+  for everyone on shutdown (`BindToClose`).
+- **Session lock**: the save holds the JobId of the server that owns it. Other
+  servers wait for it to be released; a lock not refreshed for 5 minutes is
+  from a crashed server and is taken over. This stops rejoin duplication.
+- **Failures**: every call retries with backoff. If a save can't be loaded the
+  player is kicked with "please rejoin" rather than playing on an empty
+  profile that would overwrite their real one.
+- **Versions**: saves carry `Version`. `SaveData.fromStored` runs migrations
+  and drops Brainrots or gauntlets that no longer exist.
+- **Studio**: nothing is saved unless `DevConfig.SaveInStudio` is on.
+
+---
+
 ## 7. Roster
 
 `BrainrotData.List` holds **197** entries, sorted by rarity. That is every
@@ -355,9 +379,8 @@ so the check "every cutscene fits in the time the server reserves" covers
 both sides.
 
 ## Next up
-1. DataStore persistence with session locking and autosave (profiles are in memory today).
-2. Inventory filters and search.
-3. Biome lighting presets on the client.
-4. Plots, steal system, pickups.
-5. Workshop UI and recipes.
-6. Asset pass: sound ids, animations, meme models.
+1. Inventory filters and search.
+2. Biome lighting presets on the client.
+3. Plots, steal system, pickups.
+4. Workshop UI and recipes.
+5. Asset pass: sound ids, animations, meme models.

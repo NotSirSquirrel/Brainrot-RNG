@@ -27,6 +27,7 @@ local Forge = require(Shared:WaitForChild("Forge"))
 local GauntletModel = require(Shared:WaitForChild("GauntletModel"))
 local MapLayout = require(Shared:WaitForChild("MapLayout"))
 local RateLimit = require(script.Parent.Parent:WaitForChild("Util"):WaitForChild("RateLimit"))
+local DataService = require(script.Parent.DataService)
 local RollService = require(script.Parent.RollService)
 
 type Gauntlet = Forge.Gauntlet
@@ -563,8 +564,31 @@ function ForgeService.start()
 	local map = workspace:FindFirstChild("Map") or workspace
 	ForgeService.build(map)
 
+	DataService.provide(function(player, data)
+		local state = states[player]
+		if not state then
+			return
+		end
+		local owned = {}
+		for key in state.Owned do
+			table.insert(owned, key)
+		end
+		table.sort(owned)
+		data.Forge = { Owned = owned, Equipped = state.Equipped }
+	end)
+
 	local function onPlayer(player: Player)
-		stateFor(player)
+		local saved = DataService.load(player)
+		if not saved or not player.Parent then
+			return
+		end
+		local state = stateFor(player)
+		for _, key in saved.Forge.Owned do
+			state.Owned[key] = true
+		end
+		state.Equipped = saved.Forge.Equipped
+		applyWorn(player)
+		sync(player)
 		player.CharacterAdded:Connect(function(character)
 			-- Wait for the hand to exist before welding.
 			character:WaitForChild("HumanoidRootPart", 10)
@@ -579,8 +603,11 @@ function ForgeService.start()
 		task.spawn(onPlayer, player)
 	end
 	Players.PlayerRemoving:Connect(function(player)
-		states[player] = nil
-		muted[player] = nil
+		-- Deferred so DataService can take the final snapshot first.
+		task.defer(function()
+			states[player] = nil
+			muted[player] = nil
+		end)
 	end)
 end
 

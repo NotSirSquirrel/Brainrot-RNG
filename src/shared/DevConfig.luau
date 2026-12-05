@@ -8,5 +8,9 @@ return {
 	ShowDevPanel = true,
 	-- Pretend to own game passes while testing in Studio, e.g. { VIP = true, QuickRoll = true }.
 	-- Keys: VIP, VIPPlus, QuickRoll, SpeedRoll, StoragePlus, DoubleCash.
+	-- Save and load progress with DataStores while play testing. Off by default so
+	-- tests never touch real saves. Needs Game Settings > Security >
+	-- "Enable Studio Access to API Services" turned on.
+	SaveInStudio = false,
 	SimulateGamepasses = {} :: { [string]: boolean },
 }

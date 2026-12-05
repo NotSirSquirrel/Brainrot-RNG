@@ -38,7 +38,9 @@ local RNG = require(Shared:WaitForChild("RNG"))
 local Presentation = require(Shared:WaitForChild("Presentation"))
 local Gamepasses = require(Shared:WaitForChild("Gamepasses"))
 local Storage = require(Shared:WaitForChild("Storage"))
+local SaveData = require(Shared:WaitForChild("SaveData"))
 local BiomeService = require(script.Parent.BiomeService)
+local DataService = require(script.Parent.DataService)
 local GamepassService = require(script.Parent.GamepassService)
 local RateLimit = require(script.Parent.Parent.Util.RateLimit)
 
@@ -103,6 +105,11 @@ local MAX_SETTING_THRESHOLD = 1e12
 
 local function storageSlots(player: Player, profile: Profile): number
 	return Storage.slots(profile.StorageLevel, GamepassService.owns(player, "StoragePlus"))
+end
+
+-- Selling and income pay double with the 2x Cash pass.
+local function cashMultiplier(player: Player): number
+	return if GamepassService.owns(player, "DoubleCash") then Gamepasses.CASH_MULTIPLIER else 1
 end
 
 local function storageUpgradeCost(level: number): number
@@ -390,6 +397,7 @@ local function doRoll(player: Player, profile: Profile): RollResult
 	end
 	-- Auto-deleted and overflow rolls are sold, so rolling keeps paying.
 	if sold > 0 then
+		sold *= cashMultiplier(player)
 		profile.Cash += sold
 	end
 
@@ -568,7 +576,7 @@ local function handleDelete(player: Player, id: unknown, count: unknown)
 			equip(player, profile, nil)
 		end
 	end
-	profile.Cash += Storage.sellValue(item) * amount
+	profile.Cash += Storage.sellValue(item) * amount * cashMultiplier(player)
 	sync(player)
 end
 
@@ -582,9 +590,18 @@ UpgradeStorage.OnServerEvent:Connect(handleUpgradeStorage)
 -- Player lifecycle
 ---------------------------------------------------------------------------
 
-local function onPlayerAdded(player: Player)
-	profiles[player] = newProfile()
+local function fromSave(saved: SaveData.Saved): Profile
+	local profile = newProfile()
+	profile.RollCount = saved.RollCount
+	profile.Inventory = table.clone(saved.Inventory)
+	profile.StorageLevel = saved.StorageLevel
+	profile.Equipped = saved.Equipped
+	profile.Cash = saved.Cash
+	profile.Settings = table.clone(saved.Settings)
+	return profile
+end
 
+local function onPlayerAdded(player: Player)
 	local leaderstats = Instance.new("Folder")
 	leaderstats.Name = "leaderstats"
 	local rolls = Instance.new("IntValue")
@@ -595,9 +612,14 @@ local function onPlayerAdded(player: Player)
 	player.CharacterAdded:Connect(function()
 		applyEquippedAttribute(player)
 	end)
-	if player.Character then
-		applyEquippedAttribute(player)
+
+	-- Waits for the save (or kicks the player if it can't be loaded).
+	local saved = DataService.load(player)
+	if not saved or not player.Parent then
+		return
 	end
+	profiles[player] = fromSave(saved)
+	applyEquippedAttribute(player)
 	sync(player)
 end
 
@@ -665,8 +687,7 @@ function RollService.addIncome(player: Player, amount: number)
 	if not isFiniteNumber(amount) or amount <= 0 then
 		return
 	end
-	local multiplier = if GamepassService.owns(player, "DoubleCash") then Gamepasses.CASH_MULTIPLIER else 1
-	RollService.addCash(player, amount * multiplier)
+	RollService.addCash(player, amount * cashMultiplier(player))
 end
 
 -- Removes copies of a Brainrot (crafting). Returns false if the player lacks them.
@@ -773,10 +794,26 @@ function RollService.start()
 	for _, player in Players:GetPlayers() do
 		task.spawn(onPlayerAdded, player)
 	end
+	-- Copy the live profile into the save whenever it's written.
+	DataService.provide(function(player, data)
+		local profile = profiles[player]
+		if not profile then
+			return
+		end
+		data.RollCount = profile.RollCount
+		data.Inventory = table.clone(profile.Inventory)
+		data.StorageLevel = profile.StorageLevel
+		data.Equipped = profile.Equipped
+		data.Cash = profile.Cash
+		data.Settings = table.clone(profile.Settings)
+	end)
 	Players.PlayerRemoving:Connect(function(player)
-		profiles[player] = nil
-		muted[player] = nil
-		forcedNext[player] = nil
+		-- Deferred so DataService can take the final snapshot first.
+		task.defer(function()
+			profiles[player] = nil
+			muted[player] = nil
+			forcedNext[player] = nil
+		end)
 	end)
 
 	BiomeService.Changed:Connect(function()

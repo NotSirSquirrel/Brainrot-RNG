@@ -98,6 +98,7 @@ local deps = {
 	BrainrotLooks = fakeRequire(shared.BrainrotLooks),
 	Forge = fakeRequire(shared.Forge),
 	Storage = fakeRequire(shared.Storage),
+	SaveData = fakeRequire(shared.SaveData),
 }
 
 local results = TestKit.newResults()

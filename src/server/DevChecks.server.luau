@@ -51,6 +51,7 @@ local function runAll(player: Player): TestKit.Results
 		BrainrotLooks = require(Shared:WaitForChild("BrainrotLooks")),
 		Forge = require(Shared:WaitForChild("Forge")),
 		Storage = require(Shared:WaitForChild("Storage")),
+		SaveData = require(Shared:WaitForChild("SaveData")),
 		RollService = RollService,
 		GamepassService = GamepassService,
 		MapService = MapService,

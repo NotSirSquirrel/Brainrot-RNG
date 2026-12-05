@@ -86,7 +86,7 @@ so anything built by hand in Studio gets overwritten. Add map pieces to the proj
 | Quick Roll | 99 | Unlocks the Quick Roll toggle (short cutscenes) |
 | Speed Roll | 149 | Faster spin and shorter wait between rolls |
 | Storage+ | 79 | +50 inventory slots |
-| 2x Cash | 249 | Doubles income from your base |
+| 2x Cash | 249 | Doubles cash from selling Brainrots |
 
 Before launch:
 
